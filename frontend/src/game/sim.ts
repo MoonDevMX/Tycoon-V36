@@ -2347,11 +2347,8 @@ export function simulateWeek(state: GameState): GameState {
 export function simulateMultiple(state: GameState, weeks: number): GameState {
   let s = state;
   for (let i = 0; i < weeks; i++) {
-    s = simulateWeek(s);
-    s = spawnFestivalIfDue(s);
-    s = aiFestivalTick(s);
-    s = resolveFestivalLots(s);
-    s = aiBackgroundTrades(s);
+    // V38 — use tickWeek (not simulateWeek) so all V35+ tickers + V38 AI dynamics run.
+    s = tickWeek(s);
   }
   return s;
 }
