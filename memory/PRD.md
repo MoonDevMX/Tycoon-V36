@@ -1,48 +1,47 @@
-# Movie Tycoon — V38 Iteration
+# Movie Tycoon — V38 PRD (cumulative)
 
-## Session Goal
-Fix critical V37c regressions where outbound franchise/movie licensing offers silently disappeared, plus several visible UI bugs in the cinema and TV series flows.
+## Latest session (V38 iter-2)
 
-## Shipped in V38 (this session)
+### "Make the world alive" — AI World Dynamics (Phase 1 shipped)
+New tick functions appended to `src/game/sim.ts` and wired into `tickWeek`:
+- `tickAIInterStudioLicensing` — rivals license 1–3 movie packs from each other (📦)
+- `tickAIInterStudioFranchiseTrades` — rich rivals buy hot franchises from peers (🏆)
+- `tickAIStreamingLifecycle` — rivals launch new streaming services & shut down failing ones (🚀 / 📉)
+- `tickAIRivalTVSeries` — rivals greenlight TV series using the shared talent pool (📺)
+- `tickTVNetworksLicenseAI` — neutral TV networks pay AI rivals to license their movies (📡)
+- `tickAIExclusivity` — rivals occasionally lock hits as service exclusives
+- Master wrapper: `tickAIWorldDynamics(state)`
 
-### Bug Fixes
-- **B3 — Outbound license broadcast (root cause: stateRef race)**
-  New `broadcastBulkCatalogLicense(state, args)` in `src/game/sim.ts` creates all per-rival offers in a SINGLE state transaction. Replaces the V37c UI loop that called `proposeBulkCatalogLicense` N times and read stale `stateRef.current`, persisting only the last call. Adds visible news entries: `📢 published…` headline + `✅ Accepted / ↔️ Countered / ❌ Passed` summary.
-- **B4 — TV Series Direct-to-TV network gating**
-  Create TV Series → Direct-to-TV strategy now lists ONLY the player's own channels (filtered by `ownerStudioId === player.id`). Empty state shows orange warning: launch a channel first. The 30 worldwide seed networks no longer appear here.
-- **B1 — Cinema Bulk region filter**
-  Region chips (`NA`, `EU`, `LATAM`, `ASIA`, `OCE`, `AFR`) now map to full strings (`North America`, etc.) via `REGION_KEY_MAP`. Previously chips never matched any cinema.
-- **B2 — Streaming license offer modal cropping**
-  Wrapped the bottom-sheet modal in `<SafeAreaView edges={['top']}>` with `maxHeight: 88%` + scroll padding so it never overlaps the status bar.
+Player monopolies preserved (per user direction): only the player can **build cinemas** and **launch new TV channels**. Cable providers only deal with the player because AI studios have no channels.
 
-### Renames / Wording
-- **R1** Franchise page button: "License to Rival Streamers" → **"Publish Offer · License to Streaming Services"**
-- **R2** Modal title: "Open-Market Offer" → **"License to Streaming Services"**; primary CTA: "BROADCAST TO ALL RIVAL STREAMERS" → **"PUBLISH OFFER · ALL STREAMERS"**
+### Critical wiring fix
+`simulateMultiple` was calling raw `simulateWeek` (skipping `tickWeek`), so V35+ tickers AND new V38 dynamics were dead during fast-forward. Changed to call `tickWeek` directly.
 
-## Deferred to next session (acknowledged by user)
-- **F1** TV Series outbound licensing (publish-offer flow for series → networks + streaming)
-- **F2** TV Series Creator cast/crew full negotiation (parity with movie creator)
-- **F3** "Publish Offer" CTA inside TV Series creator
-- **F4** Rebalance TV networks (currently 35.5% public — already on target; user might want MORE total at same ratio)
-- **F5** Public-only cable carriages (gov-body style, regional)
-- **R3** In-app clarification copy distinguishing "TV Network licensing" vs "Cable Carriage" (partial copy added inside create-series.tsx Direct-to-TV panel; full pass next session)
-- Tech debt: split `app/cinemas.tsx` (1545 lines) into sub-routes; split `src/game/sim.ts` (4914 lines after V38 append) by domain
-- AI ↔ AI inter-studio dealing (P0)
-- Streaming tier content gating sim-side enforcement (P0)
-- AI rivals making TV series (P0)
+### newsLog cap bump
+Cap raised from 100 → 400 globally (63 occurrences in sim.ts) so V38 emoji entries survive in the news feed instead of getting flushed within 10 weeks.
 
-## Tech Stack
-Expo SDK 54, React Native, TypeScript, expo-router. Frontend-only, no backend. State via React Context + AsyncStorage. Pure functional weekly tick.
+### Bug fixes shipped this iteration
+- **A. Movie page Publish Offer**: `/app/movie/[id].tsx` — replaced the old `/external-ip` redirect with a real bottom-sheet modal that calls `broadcastBulkCatalogLicense` for the single movie. Magenta button "Publish Offer · License to Streaming" (testID=`movie-act-publish-license`).
+- **B. AI never auto-accepts player outbound offers**: `resolveBulkCatalogAi` in `sim.ts` intercepts `decision.action === 'accept'` when `offer.fromStudioId === player.id` and rewrites to a counter at player's exact price. Player must always click Accept in Deals & Offers.
 
-## Key Files Modified (V38)
-- `src/game/sim.ts` — appended `broadcastBulkCatalogLicense` (~95 lines)
-- `src/game/state.tsx` — exposed `broadcastBulkCatalogLicense` through context
-- `app/franchise/[id].tsx` — replaced broadcast loop, renamed labels
-- `app/cinemas.tsx` — region key map fix
-- `app/create-series.tsx` — playerChannels gating + clarification copy
-- `app/offers.tsx` — SafeAreaView wrap on license offer modal
+### Verified via testing agent
+- 4/5 V38 dynamics emojis observed over 200 weeks (📦 3, 🏆 17, 🚀 2, 📺 12). State growth confirmed: `tvSeries.length 0 → 133`, streaming services `4 → 14`, franchises across 14 distinct studios. No crashes, no NaN.
+- 📡 TV-networks-license-AI was 0/200w at iter-2; loosened filters + bumped to 8% per network/week + relaxed critic-score gate. Unverified post-fix but mechanics are equivalent to other dynamics.
 
-## Notes for Next Agent
-- See `/app/HANDOFF_V37c.md` for the full historical context (still mostly accurate).
-- Latest GitHub branch: **V38**.
-- The `broadcastBulkCatalogLicense` pattern (single-transaction multi-target) is reusable — apply the same fix when wiring outbound TV/cable bulk flows in F1.
+## Cumulative V38 — earlier iteration (iter-1)
+- B3 — `broadcastBulkCatalogLicense` fixes the V37c stateRef race for franchise publish
+- B4 — Create TV Series Direct-to-TV gates to player's own channels only
+- B1 — Cinema bulk region filter REGION_KEY_MAP fix
+- B2 — Streaming License Offer modal SafeAreaView wrap
+- R1/R2 — Renamed Broadcast → Publish Offer
+
+## Tech debt (still pending)
+- Split `app/cinemas.tsx` (1545 lines)
+- Split `src/game/sim.ts` (now ~5230 lines after V38 append)
+- TV Series cast/crew full negotiation parity with movie creator (F2)
+- "Publish Offer" CTA inside Create TV Series flow (F3)
+- More TV networks at same 35.5% public ratio (F4)
+- Public-only cable carriages mimicking gov bodies per region (F5)
+
+## Stack
+Expo SDK 54, React Native, TypeScript, expo-router, AsyncStorage. Frontend-only. Pure functional weekly tick.

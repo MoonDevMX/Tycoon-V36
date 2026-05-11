@@ -5173,16 +5173,16 @@ export function tickTVNetworksLicenseAI(state: GameState): GameState {
   let rivals = s.rivals.slice();
 
   for (const net of networks) {
-    if (Math.random() > 0.05) continue; // 5% per network per week
-    // Pick a random AI-owned released movie from the last 5 years
-    const recentAI = s.movies.filter(m => m.studioId !== s.player.id && m.status === 'released' && (s.year - m.releaseYear) <= 5 && m.criticScore >= 55);
+    if (Math.random() > 0.08) continue; // V38 — bumped from 5% to 8% per network/week
+    // Pick a random AI-owned released movie from the last 5 years (any critic score)
+    const recentAI = s.movies.filter(m => m.studioId !== s.player.id && m.status === 'released' && (s.year - m.releaseYear) <= 5);
     if (recentAI.length === 0) continue;
     const movie = recentAI[Math.floor(Math.random() * recentAI.length)];
-    // Fee: 3–8% of BO, scaled by network kind
-    const baseFee = movie.boxOffice * (0.03 + Math.random() * 0.05);
+    // Fee: 3–8% of BO (or $2–8M flat if BO=0), scaled by network kind
+    const baseFee = movie.boxOffice > 0 ? movie.boxOffice * (0.03 + Math.random() * 0.05) : (2 + Math.random() * 6);
     const kindMult = net.kind === 'premium' ? 1.5 : net.kind === 'cable' ? 1.0 : 0.7;
     const feeM = +(baseFee * kindMult / 1000).toFixed(2);
-    if (feeM < 1) continue;
+    if (feeM < 0.5) continue;
     const sellerIdx = rivals.findIndex(rv => rv.id === movie.studioId);
     if (sellerIdx < 0) continue;
     rivals[sellerIdx] = { ...rivals[sellerIdx], cash: +(rivals[sellerIdx].cash + feeM / 1000).toFixed(3) };
