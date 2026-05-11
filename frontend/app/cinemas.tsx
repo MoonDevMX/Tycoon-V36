@@ -24,6 +24,7 @@ export default function CinemasScreen() {
     buildOwnedCinemas, scheduleMoviesInOwnedCinemas, unscheduleOwnedCinemaRun, demolishOwnedCinema,
     renameOwnedCinema, toggleOwnedCinemaAmenity, setOwnedCinemaCustomization,
     quoteCinemaSupplierDeal, signCinemaSupplierDeal, cancelCinemaSupplierDeal,
+    approveCinemaOwnedManagerProposal, rejectCinemaOwnedManagerProposal,
   } = useGame();
   const [tab, setTab] = useState<Tab>('deals');
 
@@ -215,9 +216,22 @@ export default function CinemasScreen() {
     uiAlert('Scheduled ✓', `Release locked across ${scheduleChains.size} chain${scheduleChains.size > 1 ? 's' : ''}.`);
   };
 
+  // V39 — Cinema Owned Manager proposals modal state
+  const [ownedMgrOpen, setOwnedMgrOpen] = useState(false);
+  const ownedMgrProposals = state.cinemaOwnedManagerProposals || [];
+
   return (
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
       <TopBar title="Cinemas" onBack={() => router.back()} onHome={() => router.replace('/dashboard')} />
+
+      {/* V39 — Cinema Owner Manager suggestion banner (shows when player owns cinemas + has pending proposals) */}
+      {ownedMgrProposals.length > 0 && (
+        <TouchableOpacity style={s.ownedMgrBanner} onPress={() => setOwnedMgrOpen(true)} testID="open-cinema-owned-manager">
+          <MaterialCommunityIcons name="lightbulb-on" size={18} color={T.yellow} />
+          <Text style={s.ownedMgrBannerT}>💡 Cinema Manager: {ownedMgrProposals.length} suggestion{ownedMgrProposals.length !== 1 ? 's' : ''} for your cinemas</Text>
+          <MaterialCommunityIcons name="chevron-right" size={20} color={T.yellow} />
+        </TouchableOpacity>
+      )}
 
       <View style={s.tabbar}>
         {([
@@ -1413,6 +1427,48 @@ export default function CinemasScreen() {
           );
         })()}
       </Modal>
+      {/* V39 — Cinema Owner Manager proposals modal */}
+      <Modal visible={ownedMgrOpen} animationType="slide" onRequestClose={() => setOwnedMgrOpen(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }} edges={['top', 'bottom']}>
+          <View style={s.modalHeader}>
+            <TouchableOpacity onPress={() => setOwnedMgrOpen(false)}><MaterialCommunityIcons name="close" size={24} color={T.text} /></TouchableOpacity>
+            <Text style={s.modalHeaderTitle}>💡 Cinema Manager</Text>
+            <View style={{ width: 24 }} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12 }}>
+            {ownedMgrProposals.length === 0 ? (
+              <Text style={{ color: T.text, fontStyle: 'italic', textAlign: 'center', marginTop: 24 }}>No suggestions right now. Manager scans weekly for new opportunities once you own cinemas.</Text>
+            ) : ownedMgrProposals.map(p => {
+              const rival = state.rivals.find(r => r.id === p.rivalStudioId);
+              return (
+                <View key={p.id} style={s.ownedMgrCard} testID={`cin-mgr-${p.id}`}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <MaterialCommunityIcons name={p.direction === 'inbound' ? 'arrow-down-bold-circle' : 'arrow-up-bold-circle'} size={22} color={p.direction === 'inbound' ? T.green : T.yellow} />
+                    <Text style={s.ownedMgrCardKind}>{rival?.name || '?'} — Supplier Deal</Text>
+                    <View style={{ flex: 1 }} />
+                    <View style={[s.ownedDirPill, { backgroundColor: p.direction === 'inbound' ? T.green : T.yellow }]}><Text style={s.ownedDirPillT}>{p.direction.toUpperCase()}</Text></View>
+                  </View>
+                  <Text style={s.ownedMgrRationale}>{p.rationale}</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity style={[s.ownedMgrBtn, { backgroundColor: T.green }]} onPress={() => {
+                      const r = approveCinemaOwnedManagerProposal(p.id);
+                      if (r.error) uiAlert('Cannot approve', r.error);
+                      else uiAlert('Approved ✓', `Supplier deal signed with ${rival?.name}.`);
+                    }} testID={`cin-mgr-approve-${p.id}`}>
+                      <MaterialCommunityIcons name="check-bold" size={16} color={T.cardDark} />
+                      <Text style={s.ownedMgrBtnT}>APPROVE</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.ownedMgrBtn, { backgroundColor: '#E84545' }]} onPress={() => rejectCinemaOwnedManagerProposal(p.id)} testID={`cin-mgr-reject-${p.id}`}>
+                      <MaterialCommunityIcons name="close-thick" size={16} color={T.text} />
+                      <Text style={[s.ownedMgrBtnT, { color: T.text }]}>DISMISS</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1543,4 +1599,16 @@ const s = StyleSheet.create({
   supplierRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.card, padding: 8, borderRadius: 6, marginBottom: 4, borderWidth: 1, borderColor: T.border },
   supplierName: { color: T.text, fontWeight: '900', fontSize: 13 },
   supplierSub: { color: T.textDim, fontSize: 11, marginTop: 2 },
+  // V39 — Cinema Owner Manager banner + modal
+  ownedMgrBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: T.yellow },
+  ownedMgrBannerT: { color: T.yellow, fontWeight: '900', fontSize: 13, flex: 1 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: T.border, backgroundColor: T.cardDark, justifyContent: 'space-between' },
+  modalHeaderTitle: { color: T.text, fontWeight: '900', fontSize: 16 },
+  ownedMgrCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 10, borderWidth: 1, borderColor: T.border },
+  ownedMgrCardKind: { color: T.text, fontWeight: '900', fontSize: 14 },
+  ownedMgrRationale: { color: T.text, fontSize: 12, marginTop: 8, lineHeight: 17 },
+  ownedMgrBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderRadius: 6 },
+  ownedMgrBtnT: { color: T.cardDark, fontWeight: '900', fontSize: 12 },
+  ownedDirPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  ownedDirPillT: { color: T.cardDark, fontWeight: '900', fontSize: 9, letterSpacing: 0.4 },
 });

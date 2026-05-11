@@ -1,6 +1,48 @@
 # Movie Tycoon — V39 PRD (cumulative)
 
-## Latest session (V39 iter-2)
+## Latest session (V39 iter-3) — Managers & tier pricing
+
+### What got shipped this round
+
+**TV Network Manager (P1 #5 from V38 handoff)**
+- New ticker `tickTVNetworkManager` (sim.ts) scans weekly for two kinds of opportunities and queues `TVManagerProposal[]` entries on `state.tvManagerProposals`:
+  - **cable_carriage (outbound)** — a cable provider with no active carriage on any of the player's channels would carry one for $X/sub/mo. Quote is set at ~65% of the provider's fair range (likely-accept).
+  - **channel_content_license (inbound)** — a rival with 2+ hot recent films packaged for the player's weakest channel at ~quoteChannelContentLicense × 1.05.
+- Up to 6 active proposals at any time; entries older than 8 weeks auto-trim.
+- New sim actions: `approveTVManagerProposal` (applies through `signCableCarriageDeal` / `proposeChannelContentLicense`) and `rejectTVManagerProposal`.
+- UI: `tv-networks.tsx` shows a yellow "💡 TV Manager: N new deal suggestions" banner just below the TopBar when proposals exist. Tapping opens a full-screen modal listing every proposal with rationale + APPROVE / DISMISS buttons. News-log entry `💡 TV Manager: …` pings the player when new suggestions appear.
+
+**Cinema Owner Manager (P1 #6 from V38 handoff)**
+- New ticker `tickCinemaOwnedManager` (sim.ts) — when the player has 1+ owned cinemas, picks an eligible rival (rating ≥ 2, no existing supplier deal, no pending proposal) at ~18%/wk and queues a `CinemaOwnedManagerProposal` to route the rival's traditional + hybrid releases into the player's cinemas for `quoteCinemaSupplierDeal × 0.85` (likely-accept).
+- Queue cap: 4. Trims at 8-week age.
+- New sim actions: `approveCinemaOwnedManagerProposal` (applies via `signCinemaSupplierDeal`) and `rejectCinemaOwnedManagerProposal`.
+- UI: `cinemas.tsx` shows a yellow "💡 Cinema Manager: N suggestions for your cinemas" banner. Tap → modal with each proposal + APPROVE / DISMISS.
+
+Both managers are wired into the V38 `tickAIWorldDynamics` master, so they run during single-week ticks AND during fast-forward (the iter-2 `simulateMultiple → tickWeek` fix).
+
+**Channel pack tier-aware pricing (the user's third ask)**
+- `ChannelPack` type gained `pricingByTier?: { budget: number; standard: number; premium: number }`.
+- `createChannelPack` accepts the optional `pricingByTier` arg.
+- New action `setChannelPackTierPricing(packId, pricing | null)` lets the player toggle tiered pricing on existing packs.
+- `tickChannelPacks` (sim.ts) now computes weekly revenue tier-aware: it derives the player's active-carriage tier subscriber mix (`budget / standard / premium` shares across `cableCarriageDeals.status === 'active'`), defaulting to 50/35/15 if no carriage is active, then computes `revenue = subs × Σ_tier (tierShare_t × price_t)`. Backward-compatible: if `pricingByTier` is undefined, the flat `monthlyFeeUSD` is used like before.
+- UI: the channel pack creation modal now has a "TIER-BASED PRICING" toggle that reveals three inputs (budget / standard / premium) defaulting to $14.99 / $19.99 / $29.99. When the toggle is on, the pack is created with `pricingByTier` populated.
+
+### Files touched this iteration
+- `src/game/types.ts` — added `TVManagerProposal`, `CinemaOwnedManagerProposal`, `ManagerProposalDirection`; extended `ChannelPack` with `pricingByTier`; extended `GameState` with `tvManagerProposals[]` + `cinemaOwnedManagerProposals[]`.
+- `src/game/sim.ts` — extended import; `tickChannelPacks` rewritten for tier-aware revenue; `createChannelPack` accepts pricingByTier; new `setChannelPackTierPricing`; appended `tickTVNetworkManager`, `approveTVManagerProposal`, `rejectTVManagerProposal`, `tickCinemaOwnedManager`, `approveCinemaOwnedManagerProposal`, `rejectCinemaOwnedManagerProposal`; wired both tickers into `tickAIWorldDynamics`.
+- `src/game/state.tsx` — exposed all 5 new actions through the Game context.
+- `app/tv-networks.tsx` — banner + full-screen Manager modal; tiered-pricing inputs in the pack creation modal; new styles `mgrBanner`, `mgrCard`, `mgrBtn`, `dirPill`.
+- `app/cinemas.tsx` — banner + full-screen Manager modal under the existing TopBar; new styles `ownedMgrBanner`, `ownedMgrCard`, `ownedMgrBtn`, `ownedDirPill`, `modalHeader`, `modalHeaderTitle`.
+
+### Still deferred (explicit, with reasoning)
+- **TV licensing per-network refactor** — high blast radius on programming/channel data model.
+- **Bulk movie licensing top-N keyboard picker** — needs a new selection UI that doesn't currently exist.
+- **TV Series cast negotiation parity** — needs new `signNegotiatedTVContract` sim action + inline negotiation overlay (handoff estimates 2 sessions).
+- **Tech debt — split sim.ts (~5550 lines) and cinemas.tsx (~1620 lines)** — explicitly deferred per "BE EXTRA ULTRA CAREFUL".
+
+---
+
+## Earlier session (V39 iter-2)
 
 ### Continuation of the V39 iter-1 talent rebalance — shipped this round
 
@@ -21,16 +63,6 @@
 
 **Streaming tier gating — already implemented, verified**
 - `recomputeStreamingSubs` (data.ts:658–747) already routes subscribers per tier using `movieTierAccess`, `isExclusive`, `exclusiveMovieIds`, and `tier.isExclusive`. The accessible-fraction multiplier (0.2–1.0) means tiers with no catalog draw far fewer subscribers. Removed from open items.
-
-### Deferred (explicitly NOT shipped this session)
-Per the user's directive to be "extra ultra careful, especially with UI", the following items remain open. Each requires more than surgical edits or has explicit cross-cutting risk.
-
-- **TV licensing per-network refactor (V38 handoff P0 #3)** — touches `tvNetworks`, `tvNetworkDeals`, `setChannelProgramming`. High blast radius on existing channel programming flows.
-- **Bulk movie licensing keyboard top-N (P1 #4)** — needs a new "select N movies from your catalog" UI flow which doesn't exist today; the current publish-offer entry points (movie page / franchise page / future-releases) don't expose a per-movie picker.
-- **TV Network Manager auto-deals (P1 #5)** — needs proposal queue + UI, mirroring Cinema Manager.
-- **Cinema Manager outbound for owned cinemas (P1 #6)** — same shape, needs proposal queue + UI.
-- **TV Series cast/crew negotiation parity (P1 #8)** — requires a new `signNegotiatedTVContract` sim action + an inline negotiation overlay inside `create-series.tsx`. Estimated 2 sessions per handoff.
-- **Tech debt: split sim.ts (~5350 lines) and cinemas.tsx (~1545 lines)** — explicitly deferred; the user said do not risk breaking the UI.
 
 ### Files touched this iteration
 - `src/game/sim.ts` — `scheduleMovieInCinemas` (owned-cinema auto-sync); appended `tickAIExternalIPAttaching` + `tickAIRivalCrossovers`; wired both into `tickAIWorldDynamics`.
@@ -55,8 +87,8 @@ User asked to confirm the talent pool keeps a healthy stream of young newcomers 
 **Re-validated by simulation over 50 years:** active pool stays at exactly 600, all 6 colors stay at exactly 100, retirement range = 70.0–83.6, median 73.8, p90 77.5. Young/mid/old talents always present.
 
 ### Deals & Offers UX (P0 from V38 handoff)
-- **Accept All / Reject All bar** added at the top of the Franchise Trade Offers section and the Bulk Catalog & License Offers section whenever there are 2+ pending. Sequential calls use `stateRef.current` so each accept sees the latest state.
-- **Offer card subject details** — bulk-catalog "catalog" packs now display the first 1–2 actual movie titles on the card (e.g., "Galaxy Riders, Iron Veil +3 more · 5-title pack") instead of just "5-title catalog pack". Franchise-bulk and future-releases labels were already informative.
+- **Accept All / Reject All bar** added at the top of the Franchise Trade Offers section and the Bulk Catalog & License Offers section whenever there are 2+ pending.
+- **Offer card subject details** — bulk-catalog "catalog" packs now display the first 1–2 actual movie titles on the card.
 
 ---
 

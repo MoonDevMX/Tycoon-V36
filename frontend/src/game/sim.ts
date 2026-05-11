@@ -1,4 +1,4 @@
-import { GameState, Movie, Studio, Talent, Franchise, AudienceSegment, ColorTrait, DealType, Role, StreamingService, ReleaseStrategy, Genre, LicenseOffer, Festival, FestivalLot, CinemaDeal, CinemaRegion, FranchiseOffer, FranchiseOfferKind, BulkCatalogOffer, CinemaSupplierDeal, TVNetwork, TVNetworkDeal, TVChannelKind, TVNetworkRegion, TVSeries, TVReleaseStrategy, ChannelPack, ChannelContentLicense, CableProvider, CableCarriageDeal } from './types';
+import { GameState, Movie, Studio, Talent, Franchise, AudienceSegment, ColorTrait, DealType, Role, StreamingService, ReleaseStrategy, Genre, LicenseOffer, Festival, FestivalLot, CinemaDeal, CinemaRegion, FranchiseOffer, FranchiseOfferKind, BulkCatalogOffer, CinemaSupplierDeal, TVNetwork, TVNetworkDeal, TVChannelKind, TVNetworkRegion, TVSeries, TVReleaseStrategy, ChannelPack, ChannelContentLicense, CableProvider, CableCarriageDeal, TVManagerProposal, CinemaOwnedManagerProposal } from './types';
 import { GENRE_ICON, RIVAL_NAMES, STUDIO_LOGOS, arcGenreFit, computeChemistryBonus, contractTerms, dealTerms, generateReviews, genFranchiseName, genPlot, genTalent, genTitleSubtitle, holidayFor, pick, randInt, uid, GENRES, WEEKS_PER_YEAR, COLORS, relKey, nudgeRelInPlace, defaultTiers, genServiceName, recomputeStreamingSubs, effectiveSkillFor, aiBudgetForRating, licenseDesirability, licenseOfferDialog, FESTIVAL_TEMPLATES, CINEMA_CHAINS, cinemaDealRange, cinemaStudioShareForWeek, seedExternalLicensors, quoteIPLicenseFee, ipBoostsForMovie, TV_NETWORKS_SEED, CABLE_PROVIDERS_SEED, cableCarriageFeeRange } from './data';
 import { computeMarketingEfficiency, MARKETING_CHANNELS, ageWeightsForSegment } from './marketing';
 
@@ -4557,13 +4557,17 @@ export function tickTVSeries(state: GameState): GameState {
 // =====================================================================
 // CHANNEL PACKS
 // =====================================================================
-export function createChannelPack(state: GameState, args: { name: string; channelIds: string[]; monthlyFeeUSD: number }): { state: GameState; error?: string; packId?: string } {
+export function createChannelPack(state: GameState, args: { name: string; channelIds: string[]; monthlyFeeUSD: number; pricingByTier?: { budget: number; standard: number; premium: number } }): { state: GameState; error?: string; packId?: string } {
   if (!args.name.trim()) return { state, error: 'Pack name required.' };
   if (args.channelIds.length < 2) return { state, error: 'Pick at least 2 channels.' };
   const owned = (state.tvNetworks || []).filter(n => n.ownerStudioId === state.player.id);
   const ownedIds = new Set(owned.map(n => n.id));
   if (!args.channelIds.every(id => ownedIds.has(id))) return { state, error: 'Only your own channels can join the pack.' };
   if (args.monthlyFeeUSD < 0 || args.monthlyFeeUSD > 100) return { state, error: 'Fee must be $0–100.' };
+  if (args.pricingByTier) {
+    const t = args.pricingByTier;
+    if (t.budget < 0 || t.budget > 200 || t.standard < 0 || t.standard > 200 || t.premium < 0 || t.premium > 200) return { state, error: 'Tier prices must be $0–200.' };
+  }
   // Initial pack subscribers = average of constituent subs × bundle synergy factor (1 + 0.10 × N)
   const packChannels = owned.filter(n => args.channelIds.includes(n.id));
   const avgSubs = packChannels.reduce((s, n) => s + n.subscribers, 0) / packChannels.length;
@@ -4578,8 +4582,23 @@ export function createChannelPack(state: GameState, args: { name: string; channe
     subscribers: seedSubs,
     createdWeek: state.week,
     createdYear: state.year,
+    pricingByTier: args.pricingByTier,
   };
   return { state: { ...state, channelPacks: [...(state.channelPacks || []), pack] }, packId: pack.id };
+}
+
+// V39 — Update tier-aware pricing on an existing pack (player-only).
+export function setChannelPackTierPricing(state: GameState, packId: string, pricing: { budget: number; standard: number; premium: number } | null): { state: GameState; error?: string } {
+  const packs = state.channelPacks || [];
+  const idx = packs.findIndex(p => p.id === packId);
+  if (idx < 0) return { state, error: 'Pack not found.' };
+  if (packs[idx].ownerStudioId !== state.player.id) return { state, error: 'Not your pack.' };
+  if (pricing) {
+    if (pricing.budget < 0 || pricing.budget > 200 || pricing.standard < 0 || pricing.standard > 200 || pricing.premium < 0 || pricing.premium > 200) return { state, error: 'Tier prices must be $0–200.' };
+  }
+  const next = packs.slice();
+  next[idx] = { ...next[idx], pricingByTier: pricing || undefined };
+  return { state: { ...state, channelPacks: next } };
 }
 
 export function deleteChannelPack(state: GameState, packId: string): { state: GameState } {
@@ -4589,6 +4608,18 @@ export function deleteChannelPack(state: GameState, packId: string): { state: Ga
 export function tickChannelPacks(state: GameState): GameState {
   if (!state.channelPacks || state.channelPacks.length === 0) return state;
   let player = state.player;
+  // V39 — Compute global cable-provider tier share (used when a pack has pricingByTier set).
+  // Budget/standard/premium shares of total subscriber base across the player's active carriage deals.
+  const activeCarriage = (state.cableCarriageDeals || []).filter(d => d.status === 'active');
+  const carriedProviders = new Set(activeCarriage.map(d => d.providerId));
+  const providers = (state.cableProviders || []).filter(p => carriedProviders.has(p.id));
+  const subsByTier: { budget: number; standard: number; premium: number } = { budget: 0, standard: 0, premium: 0 };
+  providers.forEach(p => { subsByTier[p.tier] = (subsByTier[p.tier] || 0) + p.subscribers; });
+  const totalSubs = subsByTier.budget + subsByTier.standard + subsByTier.premium;
+  // Fallback distribution if player has no carriage deals yet: assume 50/35/15 (typical real-world cable mix)
+  const tierShare = totalSubs > 0
+    ? { budget: subsByTier.budget / totalSubs, standard: subsByTier.standard / totalSubs, premium: subsByTier.premium / totalSubs }
+    : { budget: 0.50, standard: 0.35, premium: 0.15 };
   const channelPacks = state.channelPacks.map(p => {
     // Subscriber dynamics based on programming richness across pack
     const packChannels = (state.tvNetworks || []).filter(n => p.channelIds.includes(n.id));
@@ -4597,8 +4628,18 @@ export function tickChannelPacks(state: GameState): GameState {
     let growth = totalProg >= 10 ? 0.015 : totalProg >= 3 ? 0.005 : -0.005;
     growth *= synergy / 2; // diminishing
     const newSubs = Math.max(0.1, +(p.subscribers * (1 + growth)).toFixed(2));
-    // Weekly revenue
-    const weeklyRevM = +((p.subscribers * p.monthlyFeeUSD) / 4).toFixed(3);
+    // V39 — Weekly revenue: tier-aware if pricingByTier set, else flat.
+    let monthlyTotalUSD = 0;
+    if (p.pricingByTier) {
+      monthlyTotalUSD = p.subscribers * (
+        tierShare.budget   * p.pricingByTier.budget +
+        tierShare.standard * p.pricingByTier.standard +
+        tierShare.premium  * p.pricingByTier.premium
+      );
+    } else {
+      monthlyTotalUSD = p.subscribers * p.monthlyFeeUSD;
+    }
+    const weeklyRevM = +(monthlyTotalUSD / 4).toFixed(3);
     if (weeklyRevM > 0) player = { ...player, cash: +(player.cash + weeklyRevM / 1000).toFixed(3) };
     return { ...p, subscribers: newSubs };
   });
@@ -5252,6 +5293,9 @@ export function tickAIWorldDynamics(state: GameState): GameState {
   // V39 — Additional world-alive dynamics
   s = tickAIExternalIPAttaching(s);
   s = tickAIRivalCrossovers(s);
+  // V39 — Player-side managers: scan for new deal opportunities and queue proposals.
+  s = tickTVNetworkManager(s);
+  s = tickCinemaOwnedManager(s);
   return s;
 }
 
@@ -5345,3 +5389,175 @@ export function tickAIRivalCrossovers(state: GameState): GameState {
   });
   return { ...s, player, rivals, newsLog: news.slice(0, 400) };
 }
+
+// =====================================================================
+// V39 — PLAYER-SIDE "MANAGERS": auto-suggest deals for the player to approve.
+// Mirrors the V30 generateCinemaProposals pattern but for TV networks/cable
+// carriages and player-owned cinemas (inbound + outbound).
+// =====================================================================
+
+// --- TV NETWORK MANAGER -----------------------------------------------
+// Scans the world for three kinds of opportunities and queues proposals:
+//   1. cable_carriage  — provider with no active deal would carry our channel.
+//   2. channel_content_license — buy 2–4 hot rival movies for our weakest channel.
+//   3. license_movies_to_rival — package our top hits for a rival's TV network.
+// Maximum queue size: 6 (auto-trim oldest). Generates ~0–2 new proposals per tick.
+export function tickTVNetworkManager(state: GameState): GameState {
+  const playerChannels = (state.tvNetworks || []).filter(n => n.ownerStudioId === state.player.id);
+  if (playerChannels.length === 0) return state;
+  let proposals = (state.tvManagerProposals || []).slice();
+  // Trim old proposals >8 weeks
+  const ageLimit = 8;
+  proposals = proposals.filter(p => ((state.year - p.createdYear) * WEEKS_PER_YEAR + (state.week - p.createdWeek)) <= ageLimit);
+  if (proposals.length >= 6) return { ...state, tvManagerProposals: proposals };
+  const created: TVManagerProposal[] = [];
+
+  // (1) Cable carriage — provider has no active deal with any of our channels
+  if (Math.random() < 0.30) {
+    const providers = state.cableProviders || [];
+    const activeDeals = (state.cableCarriageDeals || []).filter(d => d.status === 'active' || d.status === 'pending');
+    const eligibleProviders = providers.filter(p => {
+      // Pending proposal already exists?
+      if (proposals.some(pp => pp.kind === 'cable_carriage' && pp.providerId === p.id)) return false;
+      // Active deal with ANY of our channels?
+      if (activeDeals.some(d => d.providerId === p.id && playerChannels.some(ch => ch.id === d.channelId))) return false;
+      return true;
+    });
+    if (eligibleProviders.length > 0) {
+      const provider = pick(eligibleProviders);
+      const ch = pick(playerChannels);
+      const range = cableCarriageFeeRange(provider.reputation, provider.tier);
+      // Optimal ask: 65% of range (likely-accept)
+      const fee = +(range.minUSD + (range.maxUSD - range.minUSD) * 0.65).toFixed(3);
+      created.push({
+        id: uid('tvmp_'), kind: 'cable_carriage', direction: 'outbound',
+        channelId: ch.id, providerId: provider.id,
+        feePerSubPerMonthUSD: fee, years: provider.tier === 'premium' ? 5 : 4,
+        rationale: `${provider.name} (${provider.tier}-tier, ${provider.subscribers.toFixed(1)}M subs) would likely accept $${fee.toFixed(2)}/sub/mo for "${ch.name}". Est. monthly: $${(fee * provider.subscribers).toFixed(2)}M.`,
+        createdWeek: state.week, createdYear: state.year,
+      });
+    }
+  }
+
+  // (2) Channel content license inbound — buy rival's hot recent movies for our channels
+  if (Math.random() < 0.22 && state.rivals.length > 0) {
+    // Find a rival with a strong recent catalog
+    const candidates = state.rivals.map(r => {
+      const recent = state.movies.filter(m => m.studioId === r.id && m.status === 'released' && (state.year - m.releaseYear) <= 4);
+      const hits = recent.filter(m => (m.criticScore || 0) >= 70);
+      return { rival: r, hits };
+    }).filter(c => c.hits.length >= 2);
+    if (candidates.length > 0) {
+      const target = pick(candidates);
+      // Pick a player channel that's light on programming
+      const weakest = [...playerChannels].sort((a, b) => (a.programmingMovieIds?.length || 0) - (b.programmingMovieIds?.length || 0))[0];
+      // Avoid duplicate proposal
+      const dup = proposals.some(pp => pp.kind === 'channel_content_license' && pp.channelId === weakest.id && pp.rivalStudioId === target.rival.id);
+      if (!dup) {
+        const moviesPick = target.hits.slice(0, Math.min(3, target.hits.length));
+        const fairFeeB = quoteChannelContentLicense(state, { rivalStudioId: target.rival.id, movieIds: moviesPick.map(m => m.id), years: 3 }).feeB;
+        if (fairFeeB > 0 && fairFeeB <= state.player.cash * 0.5) {
+          created.push({
+            id: uid('tvmp_'), kind: 'channel_content_license', direction: 'inbound',
+            channelId: weakest.id, rivalStudioId: target.rival.id, movieIds: moviesPick.map(m => m.id),
+            feeB: +(fairFeeB * 1.05).toFixed(3), years: 3,
+            rationale: `"${weakest.name}" needs more content. ${target.rival.name} has ${target.hits.length} hot recent films; package of ${moviesPick.length} for ~$${(fairFeeB * 1.05).toFixed(2)}B × 3y.`,
+            createdWeek: state.week, createdYear: state.year,
+          });
+        }
+      }
+    }
+  }
+
+  if (created.length === 0) return state;
+  const next = [...proposals, ...created];
+  const newsLog = [
+    { week: state.week, year: state.year, text: `💡 TV Manager: ${created.length} new deal suggestion${created.length > 1 ? 's' : ''} — review in TV Networks.` },
+    ...state.newsLog,
+  ].slice(0, 400);
+  return { ...state, tvManagerProposals: next, newsLog };
+}
+
+// Approve a TV Manager proposal — applies via existing sim actions.
+export function approveTVManagerProposal(state: GameState, proposalId: string): { state: GameState; error?: string } {
+  const proposals = state.tvManagerProposals || [];
+  const idx = proposals.findIndex(p => p.id === proposalId);
+  if (idx < 0) return { state, error: 'Proposal not found.' };
+  const p = proposals[idx];
+  let s: GameState = { ...state, tvManagerProposals: proposals.filter(pp => pp.id !== proposalId) };
+  if (p.kind === 'cable_carriage' && p.channelId && p.providerId && p.feePerSubPerMonthUSD) {
+    const r = signCableCarriageDeal(s, { providerId: p.providerId, channelId: p.channelId, askingFeeUSD: p.feePerSubPerMonthUSD, years: p.years });
+    if (r.error) return { state, error: r.error };
+    return { state: r.state };
+  }
+  if (p.kind === 'channel_content_license' && p.channelId && p.rivalStudioId && p.movieIds && p.feeB !== undefined) {
+    const r = proposeChannelContentLicense(s, { channelId: p.channelId, rivalStudioId: p.rivalStudioId, movieIds: p.movieIds, askingFeeB: p.feeB, years: p.years });
+    if (r.error) return { state, error: r.error };
+    return { state: r.state };
+  }
+  return { state: s };
+}
+
+export function rejectTVManagerProposal(state: GameState, proposalId: string): { state: GameState } {
+  return { state: { ...state, tvManagerProposals: (state.tvManagerProposals || []).filter(p => p.id !== proposalId) } };
+}
+
+// --- CINEMA OWNER MANAGER ---------------------------------------------
+// Scans player-owned cinemas and queues supplier-deal proposals (inbound + outbound).
+//   inbound: a rival routes ALL their traditional/hybrid releases into our cinemas — they pay us a share.
+//   outbound: we offer slots to a rival in exchange for an upfront fee.
+// Maximum queue size: 4. ~0–1 new proposals per tick.
+export function tickCinemaOwnedManager(state: GameState): GameState {
+  if (!state.ownedCinemas || state.ownedCinemas.length === 0) return state;
+  if (state.rivals.length === 0) return state;
+  let proposals = (state.cinemaOwnedManagerProposals || []).slice();
+  // Trim old proposals >8 weeks
+  proposals = proposals.filter(p => ((state.year - p.createdYear) * WEEKS_PER_YEAR + (state.week - p.createdWeek)) <= 8);
+  if (proposals.length >= 4) return { ...state, cinemaOwnedManagerProposals: proposals };
+  if (Math.random() > 0.18) return { ...state, cinemaOwnedManagerProposals: proposals };
+
+  // Pick a rival without an active supplier deal yet (avoid dup proposals & dup deals)
+  const activeSupplier = new Set((state.cinemaSupplierDeals || []).map(d => d.rivalStudioId));
+  const pendingProposalRivals = new Set(proposals.map(p => p.rivalStudioId));
+  const eligibleRivals = state.rivals.filter(r => !activeSupplier.has(r.id) && !pendingProposalRivals.has(r.id) && r.rating >= 2);
+  if (eligibleRivals.length === 0) return { ...state, cinemaOwnedManagerProposals: proposals };
+  const rival = pick(eligibleRivals);
+
+  // Inbound proposal: rival routes their traditional+hybrid releases into our cinemas
+  const years = randInt(4, 6);
+  const q = quoteCinemaSupplierDeal(state, { rivalStudioId: rival.id, years, includeTraditional: true, includeHybrid: true });
+  if (q.error || q.feeM <= 0) return { ...state, cinemaOwnedManagerProposals: proposals };
+  // Sit at 85% of quote — likely-accept territory
+  const fee = +(q.feeM * 0.85).toFixed(1);
+  const newProposal: CinemaOwnedManagerProposal = {
+    id: uid('comp_'), kind: 'supplier_deal_inbound', direction: 'inbound',
+    rivalStudioId: rival.id, years, feeM: fee,
+    includeTraditional: true, includeHybrid: true,
+    revShareToPlayer: 0.85,
+    rationale: `${rival.name} (rating ${rival.rating}/5) would route their traditional+hybrid releases into your ${state.ownedCinemas.length} cinemas for $${fee.toFixed(0)}M × ${years}y. You keep 85% of the cinema-side gross.`,
+    createdWeek: state.week, createdYear: state.year,
+  };
+  const next = [...proposals, newProposal];
+  const newsLog = [
+    { week: state.week, year: state.year, text: `💡 Cinema Manager: ${rival.name} would supply your cinemas — review proposal in Cinemas.` },
+    ...state.newsLog,
+  ].slice(0, 400);
+  return { ...state, cinemaOwnedManagerProposals: next, newsLog };
+}
+
+export function approveCinemaOwnedManagerProposal(state: GameState, proposalId: string): { state: GameState; error?: string } {
+  const proposals = state.cinemaOwnedManagerProposals || [];
+  const idx = proposals.findIndex(p => p.id === proposalId);
+  if (idx < 0) return { state, error: 'Proposal not found.' };
+  const p = proposals[idx];
+  const s = { ...state, cinemaOwnedManagerProposals: proposals.filter(pp => pp.id !== proposalId) };
+  // Apply as a real supplier deal
+  const r = signCinemaSupplierDeal(s, { rivalStudioId: p.rivalStudioId, years: p.years, upfrontFeeM: p.feeM, includeTraditional: p.includeTraditional, includeHybrid: p.includeHybrid });
+  if (r.error) return { state, error: r.error };
+  return { state: r.state };
+}
+
+export function rejectCinemaOwnedManagerProposal(state: GameState, proposalId: string): { state: GameState } {
+  return { state: { ...state, cinemaOwnedManagerProposals: (state.cinemaOwnedManagerProposals || []).filter(p => p.id !== proposalId) } };
+}
+

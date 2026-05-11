@@ -16,7 +16,7 @@ const KIND_COLOR: Record<TVChannelKind, string> = { public: T.cyan, cable: T.yel
 type Tab = 'networks' | 'deals' | 'mine' | 'cable';
 
 export default function TVNetworksScreen() {
-  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal } = useGame();
+  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal, approveTVManagerProposal, rejectTVManagerProposal, setChannelPackTierPricing } = useGame();
   const [tab, setTab] = useState<Tab>('networks');
   const [regionFilter, setRegionFilter] = useState<TVNetworkRegion | 'All'>('All');
   const [kindFilter, setKindFilter] = useState<TVChannelKind | 'All'>('All');
@@ -41,6 +41,11 @@ export default function TVNetworksScreen() {
   const [packName, setPackName] = useState('');
   const [packChannelIds, setPackChannelIds] = useState<string[]>([]);
   const [packFee, setPackFee] = useState('19.99');
+  // V39 — Tier-based pricing toggle for the pack
+  const [packTieredOn, setPackTieredOn] = useState(false);
+  const [packBudget, setPackBudget] = useState('14.99');
+  const [packStandard, setPackStandard] = useState('19.99');
+  const [packPremium, setPackPremium] = useState('29.99');
   const [licenseChannelId, setLicenseChannelId] = useState<string | null>(null);
   const [licenseRivalId, setLicenseRivalId] = useState<string | null>(null);
   const [licensePicks, setLicensePicks] = useState<string[]>([]);
@@ -97,6 +102,10 @@ export default function TVNetworksScreen() {
     }
   };
 
+  // V39 — TV Manager proposals modal state
+  const [mgrOpen, setMgrOpen] = useState(false);
+  const mgrProposals = state?.tvManagerProposals || [];
+
   const submitCreate = () => {
     if (!newName.trim()) { uiAlert('Name required', 'Pick a channel name.'); return; }
     const r = createPlayerTVChannel({ name: newName.trim(), region: newRegion, kind: newKind });
@@ -109,6 +118,15 @@ export default function TVNetworksScreen() {
   return (
     <View style={s.root}>
       <TopBar title="TV Networks" onBack={() => router.back()} onHome={() => router.replace('/dashboard')} />
+
+      {/* V39 — TV Manager suggestions banner */}
+      {mgrProposals.length > 0 && (
+        <TouchableOpacity style={s.mgrBanner} onPress={() => setMgrOpen(true)} testID="open-tv-manager">
+          <MaterialCommunityIcons name="lightbulb-on" size={18} color={T.yellow} />
+          <Text style={s.mgrBannerT}>💡 TV Manager: {mgrProposals.length} new deal suggestion{mgrProposals.length !== 1 ? 's' : ''}</Text>
+          <MaterialCommunityIcons name="chevron-right" size={20} color={T.yellow} />
+        </TouchableOpacity>
+      )}
 
       <View style={s.tabbar}>
         {([
@@ -621,8 +639,36 @@ export default function TVNetworksScreen() {
             <Text style={s.netHint}>Bundle 2+ owned channels under one subscription. Synergy: pack subscriber base = avg(channel subs) × 0.30 × (1 + 0.10 × N channels).</Text>
             <Text style={s.lbl}>PACK NAME</Text>
             <TextInput value={packName} onChangeText={setPackName} placeholder="e.g. Premium Bundle" placeholderTextColor={T.textMute} maxLength={32} style={s.inp} testID="pack-name" />
-            <Text style={s.lbl}>BUNDLE FEE ($/month)</Text>
+            <Text style={s.lbl}>BUNDLE FEE ($/month) — flat fallback</Text>
             <TextInput value={packFee} onChangeText={(v) => setPackFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={6} style={s.inp} testID="pack-fee" />
+            {/* V39 — Tier-based pricing for cable providers (budget / standard / premium) */}
+            <View style={[s.exclRow, { alignItems: 'flex-start', flexDirection: 'column', gap: 8, paddingVertical: 12 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%' }}>
+                <MaterialCommunityIcons name={packTieredOn ? 'checkbox-marked' : 'checkbox-blank-outline'} size={20} color={packTieredOn ? T.cyan : T.textDim} />
+                <TouchableOpacity onPress={() => setPackTieredOn(v => !v)} testID="pack-tiered-toggle">
+                  <Text style={{ color: T.text, fontWeight: '900', fontSize: 13 }}>TIER-BASED PRICING (per cable carriage tier)</Text>
+                </TouchableOpacity>
+              </View>
+              {packTieredOn && (
+                <>
+                  <Text style={{ color: T.textDim, fontSize: 11, lineHeight: 15 }}>Charge different $/mo to budget / standard / premium subscribers via your cable carriage deals. Revenue is tier-weighted by your active providers' subscriber mix.</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, width: '100%' }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: T.textDim, fontSize: 10, fontWeight: '900' }}>BUDGET</Text>
+                      <TextInput value={packBudget} onChangeText={v => setPackBudget(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" style={s.inp} maxLength={6} testID="pack-tier-budget" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: T.textDim, fontSize: 10, fontWeight: '900' }}>STANDARD</Text>
+                      <TextInput value={packStandard} onChangeText={v => setPackStandard(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" style={s.inp} maxLength={6} testID="pack-tier-standard" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: T.textDim, fontSize: 10, fontWeight: '900' }}>PREMIUM</Text>
+                      <TextInput value={packPremium} onChangeText={v => setPackPremium(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" style={s.inp} maxLength={6} testID="pack-tier-premium" />
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
             <Text style={s.lbl}>INCLUDED CHANNELS ({packChannelIds.length} picked)</Text>
             {playerNets.map((n: any) => {
               const sel = packChannelIds.includes(n.id);
@@ -638,10 +684,15 @@ export default function TVNetworksScreen() {
               );
             })}
             <TouchableOpacity style={s.submit} onPress={() => {
-              const r = createChannelPack({ name: packName, channelIds: packChannelIds, monthlyFeeUSD: parseFloat(packFee) || 0 });
+              const tiered = packTieredOn ? {
+                budget: parseFloat(packBudget) || 0,
+                standard: parseFloat(packStandard) || 0,
+                premium: parseFloat(packPremium) || 0,
+              } : undefined;
+              const r = createChannelPack({ name: packName, channelIds: packChannelIds, monthlyFeeUSD: parseFloat(packFee) || 0, pricingByTier: tiered });
               if (r.error) { uiAlert('Failed', r.error); return; }
               setPackOpen(false);
-              uiAlert('Pack created ✓', `${packName} is live with ${packChannelIds.length} channels.`);
+              uiAlert('Pack created ✓', `${packName} is live with ${packChannelIds.length} channels.${packTieredOn ? ' Tier-based pricing active.' : ''}`);
             }} testID="pack-submit">
               <MaterialCommunityIcons name="package-variant-closed" size={20} color={T.cardDark} />
               <Text style={s.submitTxt}>CREATE PACK</Text>
@@ -825,6 +876,50 @@ export default function TVNetworksScreen() {
           );
         })() : null}
       </Modal>
+      {/* V39 — TV Manager proposals modal */}
+      <Modal visible={mgrOpen} animationType="slide" onRequestClose={() => setMgrOpen(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }}>
+          <View style={s.fsHeader}>
+            <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setMgrOpen(false)}><MaterialCommunityIcons name="close" size={24} color={T.text} /></TouchableOpacity>
+            <Text style={s.fsHeaderTitle}>💡 TV Manager — Suggestions</Text>
+            <View style={s.fsHeaderBtn} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12 }}>
+            {mgrProposals.length === 0 ? (
+              <Text style={s.empty}>No suggestions right now. Manager scans weekly for new opportunities.</Text>
+            ) : mgrProposals.map(p => {
+              const kindLabel = p.kind === 'cable_carriage' ? 'Cable Carriage' : p.kind === 'channel_content_license' ? 'Buy Rival Content' : 'License to Rival';
+              const kindIcon = p.kind === 'cable_carriage' ? 'cable-data' : p.kind === 'channel_content_license' ? 'movie-open-plus' : 'television-classic';
+              const kindColor = p.direction === 'inbound' ? T.green : T.yellow;
+              return (
+                <View key={p.id} style={s.mgrCard} testID={`tv-mgr-${p.id}`}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <MaterialCommunityIcons name={kindIcon as any} size={22} color={kindColor} />
+                    <Text style={s.mgrCardKind}>{kindLabel}</Text>
+                    <View style={{ flex: 1 }} />
+                    <View style={[s.dirPill, { backgroundColor: kindColor }]}><Text style={s.dirPillT}>{p.direction.toUpperCase()}</Text></View>
+                  </View>
+                  <Text style={s.mgrRationale}>{p.rationale}</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity style={[s.mgrBtn, { backgroundColor: T.green }]} onPress={() => {
+                      const r = approveTVManagerProposal(p.id);
+                      if (r.error) uiAlert('Cannot approve', r.error);
+                      else uiAlert('Approved ✓', 'Manager submitted the deal.');
+                    }} testID={`tv-mgr-approve-${p.id}`}>
+                      <MaterialCommunityIcons name="check-bold" size={16} color={T.cardDark} />
+                      <Text style={s.mgrBtnT}>APPROVE</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.mgrBtn, { backgroundColor: '#E84545' }]} onPress={() => rejectTVManagerProposal(p.id)} testID={`tv-mgr-reject-${p.id}`}>
+                      <MaterialCommunityIcons name="close-thick" size={16} color={T.text} />
+                      <Text style={[s.mgrBtnT, { color: T.text }]}>DISMISS</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </View>
   );
 }
@@ -877,4 +972,14 @@ const s = StyleSheet.create({
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   modalCard: { backgroundColor: T.card, padding: 20, borderRadius: 14, width: '100%', maxWidth: 380, borderWidth: 2, borderColor: T.border },
   modalTitle: { color: T.text, fontSize: 18, fontWeight: '900', textAlign: 'center', marginBottom: 12 },
+  // V39 — Manager banner + proposal card
+  mgrBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: T.yellow },
+  mgrBannerT: { color: T.yellow, fontWeight: '900', fontSize: 13, flex: 1 },
+  mgrCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 10, borderWidth: 1, borderColor: T.border },
+  mgrCardKind: { color: T.text, fontWeight: '900', fontSize: 14 },
+  mgrRationale: { color: T.text, fontSize: 12, marginTop: 8, lineHeight: 17 },
+  mgrBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderRadius: 6 },
+  mgrBtnT: { color: T.cardDark, fontWeight: '900', fontSize: 12 },
+  dirPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  dirPillT: { color: T.cardDark, fontWeight: '900', fontSize: 9, letterSpacing: 0.4 },
 });
