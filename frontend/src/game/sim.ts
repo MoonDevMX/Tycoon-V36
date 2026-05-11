@@ -2683,6 +2683,26 @@ function resolveBulkCatalogAi(state: GameState, offerId: string): { state: GameS
   const aiHistoryB = offer.history.filter(h => h.actor === 'to');
   const lastAiPriceBb = aiHistoryB.length > 0 ? aiHistoryB[aiHistoryB.length - 1].priceB : undefined;
   const decision = aiTradeResponse(fair, offer.priceB, aiIsSeller, aiRounds, offer.maxRounds, lastAiPriceBb);
+  // V38 — User rule B: when the PLAYER is the outbound proposer, AI never auto-accepts.
+  // Convert any 'accept' decision into a counter that mirrors player's price (so the player
+  // always sees the offer land in Deals & Offers and must click Accept manually).
+  const playerProposed = offer.fromStudioId === state.player.id;
+  if (playerProposed && decision.action === 'accept') {
+    // Counter back at the player's exact price — signal "we like it, your move" while
+    // forcing the player to be the one to close the deal.
+    const newPriceB = offer.priceB;
+    const countered: BulkCatalogOffer = {
+      ...offer,
+      priceB: newPriceB,
+      round: offer.round + 1,
+      lastActor: 'to',
+      status: 'pending',
+      history: [...offer.history, { actor: 'to', priceB: newPriceB, week: state.week, year: state.year }],
+      message: `Interested at $${newPriceB.toFixed(2)}B — your call to close.`,
+    };
+    offers[idx] = countered;
+    return { state: { ...state, bulkCatalogOffers: offers }, offer: countered };
+  }
   if (decision.action === 'accept') return finalizeBulkCatalog(state, offer.id);
   if (decision.action === 'reject') {
     offers[idx] = { ...offer, status: 'rejected', lastActor: 'to', message: 'Price too low — passing.' };
@@ -3007,6 +3027,10 @@ export function tickWeek(state: GameState): GameState {
   s = tickChannelPacks(s);
   // V36 — Cable Provider recurring carriage revenue
   s = tickCableCarriage(s);
+  // V38 — AI WORLD DYNAMICS: rivals license to each other, trade franchises,
+  // launch/shut streaming services, produce TV series, get licensed by TV networks,
+  // and play strategic exclusivity. Player keeps cinema-building + channel-launch monopolies.
+  s = tickAIWorldDynamics(s);
   // V30 — Cinema Manager: every 4 weeks, scan for new deals to propose
   if (s.week % 4 === 0 && (s.cinemaProposals || []).length < 6) {
     s = generateCinemaProposals(s).state;
@@ -4908,4 +4932,298 @@ export function broadcastBulkCatalogLicense(
   s = { ...s, newsLog: [...news, ...s.newsLog].slice(0, 100) };
 
   return { state: s, created, accepted, counters, rejected };
+}
+
+
+// =====================================================================
+// V38 — AI WORLD DYNAMICS
+// "Make the world alive" — rivals trade with each other, launch streaming
+// services, produce TV series, license AI content to TV networks, all
+// without player involvement. Player keeps exclusivity on:
+//   1) Building cinemas  2) Launching new TV channels.
+// All functions APPEND-ONLY. Wired into tickWeek below.
+// =====================================================================
+
+// --- AI <-> AI movie licensing (rivals license catalog from each other) ---
+export function tickAIInterStudioLicensing(state: GameState): GameState {
+  const rivals = state.rivals;
+  if (rivals.length < 2) return state;
+  let s = state;
+  let movies = s.movies.slice();
+  let services = (s.streamingServices || []).slice();
+  let relationships = { ...(s.relationships || {}) };
+  const news: { week: number; year: number; text: string }[] = [];
+
+  for (const buyer of rivals) {
+    // 6% per buyer per week. Buyer needs a service + cash; seller needs released films.
+    if (Math.random() > 0.06) continue;
+    const buyerSvc = services.find(sv => sv.studioId === buyer.id);
+    if (!buyerSvc) continue;
+    if (buyer.cash < 0.2) continue;
+    const candidates = rivals.filter(r => r.id !== buyer.id);
+    if (candidates.length === 0) continue;
+    const seller = candidates[Math.floor(Math.random() * candidates.length)];
+    const sellerReleased = movies.filter(m => m.studioId === seller.id && m.status === 'released' && !buyerSvc.catalogMovieIds.includes(m.id));
+    if (sellerReleased.length < 3) continue;
+    // Pack of 1–3 random titles
+    const packSize = Math.min(sellerReleased.length, 1 + Math.floor(Math.random() * 3));
+    const shuffled = sellerReleased.sort(() => Math.random() - 0.5).slice(0, packSize);
+    const years = 2 + Math.floor(Math.random() * 4); // 2..5
+    const fair = quoteBulkCatalogValue(s, shuffled.map(m => m.id), years);
+    if (fair <= 0) continue;
+    // AI bargains within ±10% of fair
+    const priceB = +(fair * (0.92 + Math.random() * 0.16)).toFixed(3);
+    if (buyer.cash < priceB) continue;
+    // Settle: transfer cash, add to catalog
+    const buyerIdx = rivals.findIndex(r => r.id === buyer.id);
+    const sellerIdx = rivals.findIndex(r => r.id === seller.id);
+    const newRivals = s.rivals.slice();
+    newRivals[buyerIdx] = { ...newRivals[buyerIdx], cash: +(newRivals[buyerIdx].cash - priceB).toFixed(3) };
+    newRivals[sellerIdx] = { ...newRivals[sellerIdx], cash: +(newRivals[sellerIdx].cash + priceB).toFixed(3) };
+    const svcIdx = services.findIndex(sv => sv.id === buyerSvc.id);
+    const expYear = s.year + years;
+    const newCatalogIds = [...buyerSvc.catalogMovieIds, ...shuffled.map(m => m.id)];
+    const newLicensed = [...(buyerSvc.licensedMovies || []), ...shuffled.map(m => ({
+      movieId: m.id, tierIds: [], feePaid: (priceB * 1000) / shuffled.length, yearsLicensed: years, expiresWeek: s.week, expiresYear: expYear,
+    }))];
+    services[svcIdx] = { ...buyerSvc, catalogMovieIds: newCatalogIds, licensedMovies: newLicensed };
+    movies = movies.map(m => shuffled.find(x => x.id === m.id)
+      ? { ...m, inStreamingServiceIds: Array.from(new Set([...(m.inStreamingServiceIds || []), buyerSvc.id])) }
+      : m);
+    nudgeRelInPlace(relationships, buyer.id, seller.id, 2);
+    s = { ...s, rivals: newRivals };
+    if (Math.random() < 0.55) {
+      news.push({ week: s.week, year: s.year, text: `📦 ${buyer.name} licenses ${packSize} title${packSize === 1 ? '' : 's'} from ${seller.name} for $${priceB.toFixed(2)}B / ${years}yr.` });
+    }
+  }
+
+  return { ...s, movies, streamingServices: services, relationships, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+}
+
+// --- AI <-> AI franchise trades (cash-rich rivals try to buy hot franchises) ---
+export function tickAIInterStudioFranchiseTrades(state: GameState): GameState {
+  if (state.rivals.length < 2) return state;
+  let s = state;
+  const news: { week: number; year: number; text: string }[] = [];
+  let rivals = s.rivals.slice();
+  let franchises = s.franchises.slice();
+  let movies = s.movies.slice();
+  let relationships = { ...(s.relationships || {}) };
+
+  for (const buyer of state.rivals) {
+    if (Math.random() > 0.025) continue; // 2.5% per buyer per week
+    if (buyer.cash < 1.5) continue; // need real money
+    const candidates = franchises.filter(f => f.studioId !== buyer.id && f.studioId !== state.player.id);
+    if (candidates.length === 0) continue;
+    // Prefer popular franchises
+    const target = candidates.sort((a, b) => b.popularity - a.popularity)[Math.floor(Math.random() * Math.min(5, candidates.length))];
+    if (!target) continue;
+    const fair = quoteFranchiseValue(s, target.id);
+    if (fair <= 0) continue;
+    // Buyer offers 90–105% of fair; seller accepts if >= 95%.
+    const offerB = +(fair * (0.9 + Math.random() * 0.15)).toFixed(3);
+    if (offerB < fair * 0.95) continue; // seller would walk
+    if (buyer.cash < offerB) continue;
+    // Settle
+    const buyerIdx = rivals.findIndex(r => r.id === buyer.id);
+    const sellerIdx = rivals.findIndex(r => r.id === target.studioId);
+    if (buyerIdx < 0 || sellerIdx < 0) continue;
+    rivals[buyerIdx] = { ...rivals[buyerIdx], cash: +(rivals[buyerIdx].cash - offerB).toFixed(3) };
+    rivals[sellerIdx] = { ...rivals[sellerIdx], cash: +(rivals[sellerIdx].cash + offerB).toFixed(3) };
+    franchises = franchises.map(f => f.id === target.id ? { ...f, studioId: buyer.id } : f);
+    movies = movies.map(m => m.franchiseId === target.id ? { ...m, studioId: buyer.id } : m);
+    nudgeRelInPlace(relationships, buyer.id, target.studioId, 3);
+    news.push({ week: s.week, year: s.year, text: `🏆 ${buyer.name} acquires the ${target.name} franchise from ${rivals[sellerIdx].name} for $${offerB.toFixed(2)}B.` });
+  }
+
+  return { ...s, rivals, franchises, movies, relationships, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+}
+
+// --- AI launches & shuts down streaming services ---
+export function tickAIStreamingLifecycle(state: GameState): GameState {
+  let s = state;
+  const news: { week: number; year: number; text: string }[] = [];
+  let services = (s.streamingServices || []).slice();
+  let movies = s.movies.slice();
+
+  for (const r of s.rivals) {
+    const myServices = services.filter(sv => sv.studioId === r.id);
+    const myReleased = movies.filter(m => m.studioId === r.id && m.status === 'released');
+    // LAUNCH: rich rival with 6+ films and no service yet
+    if (myServices.length === 0 && myReleased.length >= 6 && r.cash >= 0.5 && Math.random() < 0.015) {
+      const baseTiers = [
+        { id: uid('t_'), name: 'Basic', monthlyPriceUSD: 7.99 },
+        { id: uid('t_'), name: 'Standard', monthlyPriceUSD: 12.99 },
+        { id: uid('t_'), name: 'Premium', monthlyPriceUSD: 17.99 },
+      ];
+      const namePool = [`${r.name}+`, `${r.name} Now`, `${r.name} Plus`, `${r.name} Stream`];
+      const name = namePool[Math.floor(Math.random() * namePool.length)];
+      const newSvc: StreamingService = {
+        id: uid('ss_'), studioId: r.id, name,
+        tiers: baseTiers,
+        subscribers: 0,
+        tierSubscribers: Object.fromEntries(baseTiers.map(t => [t.id, 0])),
+        monthlyRevenue: 0, reputation: 25,
+        catalogMovieIds: myReleased.map(m => m.id),
+        launchedYear: s.year, launchedWeek: s.week, history: [],
+      };
+      services = [...services, newSvc];
+      movies = movies.map(m => m.studioId === r.id && m.status === 'released'
+        ? { ...m, inStreamingServiceIds: Array.from(new Set([...(m.inStreamingServiceIds || []), newSvc.id])) }
+        : m);
+      const rivalsUpd = s.rivals.map(rv => rv.id === r.id ? { ...rv, cash: +(rv.cash - 0.2).toFixed(3) } : rv);
+      s = { ...s, rivals: rivalsUpd };
+      news.push({ week: s.week, year: s.year, text: `🚀 ${r.name} launches "${name}" — the streaming wars heat up.` });
+    }
+    // SHUT DOWN: service running >100 weeks AND <5k subscribers
+    for (const svc of myServices) {
+      const ageWeeks = (s.year - svc.launchedYear) * WEEKS_PER_YEAR + (s.week - svc.launchedWeek);
+      if (ageWeeks > 100 && (svc.subscribers || 0) < 5 && Math.random() < 0.05) {
+        services = services.filter(x => x.id !== svc.id);
+        movies = movies.map(m => m.inStreamingServiceIds?.includes(svc.id)
+          ? { ...m, inStreamingServiceIds: m.inStreamingServiceIds.filter(id => id !== svc.id) }
+          : m);
+        news.push({ week: s.week, year: s.year, text: `📉 ${r.name} shuts down ${svc.name} — unable to find an audience.` });
+      }
+    }
+  }
+
+  return { ...s, streamingServices: services, movies, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+}
+
+// --- AI rivals produce TV series (uses same talent pool — competes with player) ---
+export function tickAIRivalTVSeries(state: GameState): GameState {
+  let s = state;
+  const news: { week: number; year: number; text: string }[] = [];
+  let talents = s.talents.slice();
+  let tvSeries = (s.tvSeries || []).slice();
+  let rivals = s.rivals.slice();
+
+  for (const r of state.rivals) {
+    if (Math.random() > 0.022) continue; // ~2.2% per rival per week
+    if (r.cash < 0.05) continue;
+    // Pick available talent (writer + director + 2 cast) — competes with player & other AI
+    const availWriter = talents.find(t => t.role === 'writer' && !t.retired && talentAvailability(t, s.week, s.year).available);
+    const availDirector = talents.find(t => t.role === 'director' && !t.retired && talentAvailability(t, s.week, s.year).available);
+    const availActors = talents.filter(t => (t.role === 'actor' || t.role === 'actress') && !t.retired && talentAvailability(t, s.week, s.year).available).slice(0, 2);
+    if (!availWriter || !availDirector || availActors.length < 2) continue;
+
+    const rivalSvc = (s.streamingServices || []).find(sv => sv.studioId === r.id);
+    const seasonsN = 1 + Math.floor(Math.random() * 3); // 1..3
+    const episodes = [8, 10, 13][Math.floor(Math.random() * 3)];
+    const budgetM = [30, 50, 80][Math.floor(Math.random() * 3)];
+    const totalBudgetB = (budgetM * seasonsN) / 1000;
+    if (r.cash < totalBudgetB) continue;
+
+    const seriesId = uid('tvs');
+    const totalWeeks = seasonProductionWeeks(episodes);
+    // AI picks strategy: streaming if it has a service, else look for a public/cable network
+    let strategy: TVReleaseStrategy = rivalSvc ? 'streaming' : 'tv';
+    let tvNetworkId: string | undefined;
+    if (strategy === 'tv') {
+      const externalNets = (s.tvNetworks || []).filter(n => !(n as any).ownerStudioId);
+      if (externalNets.length === 0) continue;
+      tvNetworkId = externalNets[Math.floor(Math.random() * externalNets.length)].id;
+    }
+    const cast = availActors.map((t, i) => ({
+      talentId: t.id,
+      role: (i === 0 ? (t.role === 'actor' ? 'lead_actor' : 'lead_actress') : (t.role === 'actor' ? 'support_actor' : 'support_actress')) as 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress',
+      salary: +(t.salary * 0.6).toFixed(2),
+    }));
+    const series: TVSeries = {
+      id: seriesId, title: aiSeriesTitleFor(r.name, s),
+      studioId: r.id, brand: 'original', status: 'in_production',
+      releaseYear: s.year, releaseWeek: s.week,
+      releaseStrategy: strategy,
+      streamingTargetServiceId: rivalSvc?.id,
+      tvNetworkId,
+      seasons: Array.from({ length: seasonsN }, (_, i) => ({ number: i + 1, episodes, budgetM })),
+      productionSeason: 1, productionWeeksLeft: totalWeeks, productionTotalWeeks: totalWeeks,
+      writerId: availWriter.id, directorId: availDirector.id, cast,
+    };
+    tvSeries = [...tvSeries, series];
+    // Lock talents
+    const lockIds = new Set([availWriter.id, availDirector.id, ...cast.map(c => c.talentId)]);
+    talents = talents.map(t => lockIds.has(t.id) ? { ...t, inProductionMovieId: seriesId } : t);
+    // Charge rival
+    rivals = rivals.map(rv => rv.id === r.id ? { ...rv, cash: +(rv.cash - totalBudgetB).toFixed(3) } : rv);
+    news.push({ week: s.week, year: s.year, text: `📺 ${r.name} greenlights "${series.title}" — ${seasonsN} season${seasonsN === 1 ? '' : 's'} (${strategy === 'streaming' ? 'streaming' : 'TV'}).` });
+    s = { ...s, rivals };
+  }
+
+  return { ...s, talents, tvSeries, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+}
+
+// Helper: generate a TV series title for an AI rival (avoids player movie/franchise collisions).
+function aiSeriesTitleFor(studioName: string, state: GameState): string {
+  const used = new Set([...state.movies.map(m => m.title), ...state.franchises.map(f => f.name), ...((state.tvSeries || []).map(t => t.title))]);
+  const adj = ['Midnight', 'Hidden', 'Crimson', 'Northern', 'Silver', 'Last', 'Broken', 'Wild', 'Silent', 'Iron'];
+  const noun = ['Code', 'Pact', 'Tide', 'Hour', 'Chapter', 'Trial', 'Empire', 'Echo', 'Throne', 'Cipher'];
+  for (let i = 0; i < 20; i++) {
+    const candidate = `${adj[Math.floor(Math.random() * adj.length)]} ${noun[Math.floor(Math.random() * noun.length)]}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${studioName} Originals: Vol ${Math.floor(Math.random() * 100)}`;
+}
+
+// --- TV networks license AI rival content too (internal cash transfer, news) ---
+export function tickTVNetworksLicenseAI(state: GameState): GameState {
+  const networks = (state.tvNetworks || []).filter(n => !(n as any).ownerStudioId);
+  if (networks.length === 0) return state;
+  let s = state;
+  const news: { week: number; year: number; text: string }[] = [];
+  let rivals = s.rivals.slice();
+
+  for (const net of networks) {
+    if (Math.random() > 0.05) continue; // 5% per network per week
+    // Pick a random AI-owned released movie from the last 5 years
+    const recentAI = s.movies.filter(m => m.studioId !== s.player.id && m.status === 'released' && (s.year - m.releaseYear) <= 5 && m.criticScore >= 55);
+    if (recentAI.length === 0) continue;
+    const movie = recentAI[Math.floor(Math.random() * recentAI.length)];
+    // Fee: 3–8% of BO, scaled by network kind
+    const baseFee = movie.boxOffice * (0.03 + Math.random() * 0.05);
+    const kindMult = net.kind === 'premium' ? 1.5 : net.kind === 'cable' ? 1.0 : 0.7;
+    const feeM = +(baseFee * kindMult / 1000).toFixed(2);
+    if (feeM < 1) continue;
+    const sellerIdx = rivals.findIndex(rv => rv.id === movie.studioId);
+    if (sellerIdx < 0) continue;
+    rivals[sellerIdx] = { ...rivals[sellerIdx], cash: +(rivals[sellerIdx].cash + feeM / 1000).toFixed(3) };
+    if (Math.random() < 0.4) {
+      news.push({ week: s.week, year: s.year, text: `📡 ${net.name} licenses "${movie.title}" (${rivals[sellerIdx].name}) for $${feeM.toFixed(1)}M.` });
+    }
+  }
+
+  return { ...s, rivals, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+}
+
+// --- AI strategic exclusivity (rivals lock their streaming hits as service exclusives) ---
+export function tickAIExclusivity(state: GameState): GameState {
+  let services = (state.streamingServices || []).slice();
+  let changed = false;
+  for (let i = 0; i < services.length; i++) {
+    const sv = services[i];
+    if (sv.studioId === state.player.id) continue;
+    if (Math.random() > 0.02) continue;
+    // Find an owned, high-grossing movie in their catalog not yet exclusive
+    const ownedHits = state.movies.filter(m => m.studioId === sv.studioId && m.status === 'released' && m.boxOffice > 0.4 && sv.catalogMovieIds.includes(m.id));
+    if (ownedHits.length === 0) continue;
+    const target = ownedHits[Math.floor(Math.random() * ownedHits.length)];
+    const exclusiveIds = sv.exclusiveMovieIds || [];
+    if (exclusiveIds.includes(target.id)) continue;
+    services[i] = { ...sv, exclusiveMovieIds: [...exclusiveIds, target.id], isExclusive: true };
+    changed = true;
+  }
+  return changed ? { ...state, streamingServices: services } : state;
+}
+
+// --- Master wrapper to call all V38 AI dynamics in one shot ---
+export function tickAIWorldDynamics(state: GameState): GameState {
+  let s = state;
+  s = tickAIInterStudioLicensing(s);
+  s = tickAIInterStudioFranchiseTrades(s);
+  s = tickAIStreamingLifecycle(s);
+  s = tickAIRivalTVSeries(s);
+  s = tickTVNetworksLicenseAI(s);
+  s = tickAIExclusivity(s);
+  return s;
 }

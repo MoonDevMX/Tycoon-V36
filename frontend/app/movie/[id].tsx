@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -14,7 +14,7 @@ import { COLOR_HEX, monthOf, WEEKS_PER_YEAR } from '../../src/game/data';
 export default function MovieDetail() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, setMovieDescription, addMovieToStreaming, proposeFranchiseTrade, acceptFranchiseOffer, counterFranchiseOffer, rejectFranchiseOffer, quoteFranchiseValue, proposeBulkCatalogLicense, acceptBulkCatalogOffer, counterBulkCatalogOffer, rejectBulkCatalogOffer, quoteBulkCatalogValue } = useGame();
+  const { state, setMovieDescription, addMovieToStreaming, proposeFranchiseTrade, acceptFranchiseOffer, counterFranchiseOffer, rejectFranchiseOffer, quoteFranchiseValue, proposeBulkCatalogLicense, acceptBulkCatalogOffer, counterBulkCatalogOffer, rejectBulkCatalogOffer, quoteBulkCatalogValue, broadcastBulkCatalogLicense } = useGame();
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState('');
   const [activeFranchiseOfferId, setActiveFranchiseOfferId] = useState<string | null>(null);
@@ -22,6 +22,11 @@ export default function MovieDetail() {
   // Add-to-streaming tier picker: which service & which tiers
   const [addStreamSvcId, setAddStreamSvcId] = useState<string | null>(null);
   const [addStreamTierIds, setAddStreamTierIds] = useState<string[]>([]);
+  // V38 — outbound license publish modal (single-movie broadcast)
+  const [pubOpen, setPubOpen] = useState(false);
+  const [pubYears, setPubYears] = useState('3');
+  const [pubPrice, setPubPrice] = useState('');
+  const [pubExclusive, setPubExclusive] = useState(false);
   if (!state) return null;
   const m = state.movies.find(x => x.id === id);
   if (!m) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Text>Not found</Text></View>;
@@ -185,15 +190,21 @@ export default function MovieDetail() {
                   <Text style={[s.actTxt, { color: T.yellow }]}>License IP (Spin-offs)</Text>
                 </TouchableOpacity>
               ) : null}
-              {/* V35 — Marketplace: license this player movie to other streamers (uses External IP marketplace flow) */}
+              {/* V38 — Real Publish Offer: broadcast catalog license for THIS movie to all rival streaming services */}
               {isOwn && m.status === 'released' ? (
                 <TouchableOpacity
                   style={[s.actBtn, { borderColor: T.magenta }]}
-                  onPress={() => router.push({ pathname: '/external-ip', params: { tab: 'mine', listMovieId: m.id, category: 'streaming' } })}
-                  testID="movie-act-open-market"
+                  onPress={() => {
+                    const fair = quoteBulkCatalogValue([m.id], 3);
+                    setPubYears('3');
+                    setPubPrice(fair.toFixed(2));
+                    setPubExclusive(false);
+                    setPubOpen(true);
+                  }}
+                  testID="movie-act-publish-license"
                 >
                   <MaterialCommunityIcons name="bullhorn" size={18} color={T.magenta} />
-                  <Text style={[s.actTxt, { color: T.magenta }]}>License to Other Streamers (Marketplace)</Text>
+                  <Text style={[s.actTxt, { color: T.magenta }]}>Publish Offer · License to Streaming</Text>
                 </TouchableOpacity>
               ) : null}
               {/* License this single movie for streaming (rival-owned, released) — same negotiation flow as bulk catalog */}
@@ -545,9 +556,107 @@ export default function MovieDetail() {
           </View>
         );
       })()}
+
+      {/* V38 — Publish License Offer modal (single-movie broadcast to all rival streamers) */}
+      <Modal visible={pubOpen} transparent animationType="slide" onRequestClose={() => setPubOpen(false)}>
+        {(() => {
+          const rivalSvcs = (state.streamingServices || []).filter(sv => sv.studioId !== state.player.id);
+          const yrs = parseInt(pubYears, 10) || 0;
+          const priceB = parseFloat(pubPrice) || 0;
+          const fair = yrs > 0 ? quoteBulkCatalogValue([m.id], yrs) : 0;
+          return (
+            <View style={pubS.bg}>
+              <SafeAreaView edges={['top']} style={{ width: '100%' }}>
+                <View style={[pubS.card, { maxHeight: '88%' }]}>
+                  <ScrollView contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
+                    <Text style={pubS.title}>License "{m.title}" to Streaming Services</Text>
+                    <Text style={pubS.sub}>Publish a license offer for this movie to ALL {rivalSvcs.length} rival streaming services. Each will counter with their best terms — you decide which to accept in Deals & Offers.</Text>
+
+                    <Text style={pubS.fieldLbl}>YEARS (1–10)</Text>
+                    <TextInput value={pubYears} onChangeText={(v) => { const nv = v.replace(/[^0-9]/g, ''); setPubYears(nv); const f = quoteBulkCatalogValue([m.id], parseInt(nv || '0', 10) || 0); setPubPrice((pubExclusive ? f * 1.25 : f).toFixed(2)); }} keyboardType="numeric" maxLength={2} style={pubS.inp} testID="pub-years" />
+
+                    <Text style={pubS.fieldLbl}>YOUR ASKING PRICE ($B)</Text>
+                    <TextInput value={pubPrice} onChangeText={(v) => setPubPrice(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={8} style={pubS.inp} testID="pub-price" />
+
+                    <View style={pubS.quoteBox}>
+                      <Text style={pubS.quoteLbl}>FAIR VALUE</Text>
+                      <Text style={pubS.quoteVal}>${fair.toFixed(2)}B</Text>
+                      <Text style={pubS.quoteSub}>Asking ${priceB.toFixed(2)}B · {rivalSvcs.length} rivals will see this{pubExclusive ? ' · EXCLUSIVE (+25%)' : ''}</Text>
+                    </View>
+
+                    <TouchableOpacity
+                      style={[pubS.exclChip, pubExclusive && { backgroundColor: T.yellow, borderColor: T.yellow }]}
+                      onPress={() => {
+                        const next = !pubExclusive;
+                        setPubExclusive(next);
+                        const f = quoteBulkCatalogValue([m.id], yrs);
+                        setPubPrice((next ? f * 1.25 : f).toFixed(2));
+                      }}
+                      testID="pub-excl"
+                    >
+                      <MaterialCommunityIcons name={pubExclusive ? 'lock' : 'lock-open-variant'} size={18} color={pubExclusive ? T.cardDark : T.yellow} />
+                      <Text style={[pubS.exclTxt, pubExclusive && { color: T.cardDark }]}>{pubExclusive ? 'EXCLUSIVE — only one rival wins' : 'OPEN — any/all rivals can license'}</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={pubS.signBtn}
+                      onPress={() => {
+                        if (rivalSvcs.length === 0) { uiAlert('No rivals', 'No rival streaming services available.'); return; }
+                        if (yrs < 1 || yrs > 10) { uiAlert('Invalid', 'Years must be 1–10.'); return; }
+                        if (priceB <= 0) { uiAlert('Invalid', 'Set a price.'); return; }
+                        const targetIds = Array.from(new Set(rivalSvcs.map(sv => sv.studioId)));
+                        const r = broadcastBulkCatalogLicense({
+                          targetStudioIds: targetIds,
+                          priceB,
+                          years: yrs,
+                          dealKind: 'catalog',
+                          movieIds: [m.id],
+                          exclusivity: pubExclusive,
+                        });
+                        setPubOpen(false);
+                        if (r.error) { uiAlert('Publish Failed', r.error); return; }
+                        const lines: string[] = [];
+                        if (r.counters) lines.push(`${r.counters} interested — see Deals & Offers`);
+                        if (r.rejected) lines.push(`${r.rejected} passed`);
+                        uiAlert('Offer Published ✓', `Sent to ${r.created} rival${r.created === 1 ? '' : 's'}.\n${lines.join(' · ')}`);
+                      }}
+                      testID="pub-send"
+                    >
+                      <MaterialCommunityIcons name="bullhorn" size={18} color={T.cardDark} />
+                      <Text style={pubS.signTxt}>PUBLISH OFFER · ALL STREAMERS</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={pubS.cancelBtn} onPress={() => setPubOpen(false)}>
+                      <Text style={pubS.cancelTxt}>Cancel</Text>
+                    </TouchableOpacity>
+                  </ScrollView>
+                </View>
+              </SafeAreaView>
+            </View>
+          );
+        })()}
+      </Modal>
     </SafeAreaView>
   );
 }
+
+const pubS = StyleSheet.create({
+  bg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
+  card: { backgroundColor: '#4d5058', padding: 18, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: T.border },
+  title: { color: T.text, fontSize: 20, fontWeight: '900', textAlign: 'center' },
+  sub: { color: T.textDim, fontSize: 12, marginTop: 6, textAlign: 'center', lineHeight: 18 },
+  fieldLbl: { color: T.yellow, marginTop: 14, fontWeight: '900', fontSize: 11, letterSpacing: 1 },
+  inp: { backgroundColor: T.cardDark, color: T.text, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 8, borderWidth: 2, borderColor: T.border, marginTop: 6, fontSize: 16, fontWeight: '900' },
+  quoteBox: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginTop: 14, borderLeftWidth: 3, borderLeftColor: T.cyan, alignItems: 'center' },
+  quoteLbl: { color: T.yellow, fontWeight: '900', fontSize: 10, letterSpacing: 1 },
+  quoteVal: { color: T.cyan, fontWeight: '900', fontSize: 22, marginTop: 2 },
+  quoteSub: { color: T.textDim, fontSize: 11, marginTop: 2, textAlign: 'center' },
+  exclChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 8, borderWidth: 2, borderColor: T.yellow, backgroundColor: T.cardDark, marginTop: 12 },
+  exclTxt: { color: T.yellow, fontWeight: '800', fontSize: 12, flex: 1 },
+  signBtn: { flexDirection: 'row', backgroundColor: T.magenta, paddingVertical: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 14, gap: 6, borderWidth: 2, borderColor: T.border },
+  signTxt: { color: T.cardDark, fontWeight: '900', fontSize: 14 },
+  cancelBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 6 },
+  cancelTxt: { color: T.textDim, fontWeight: '700' },
+});
 
 function prettyRole(r: string) {
   return r.replace('lead_', 'Leading ').replace('support_', 'Supporting ').replace(/^\w/, c => c.toUpperCase()).replace('actor', 'Actor').replace('actress', 'Actress');
