@@ -46,9 +46,18 @@ Cloned & synced into `/app` on 2026-02-11.
 - **UI**: New `/tv-networks` page (`app/tv-networks.tsx`) with 3 tabs (Networks, My Deals, My Channels), region & kind filters, full-screen License modal (same UX pattern as the fixed Catalog Pack), Launch Channel modal.
 - **Dashboard tile** added (TV Networks · 30 networks · active/pending counts)
 
-## Phase 2 — Remaining (TV Series creation #3, #8)
-- TV Series creation in Movie Creator with Prequels/Spinoffs/Sequels and Direct-TV / Direct-Streaming / Hybrid (0/4/8/12w) release flow is still pending. Type stub (`TVSeries`) is in place.
-- Will be next iteration.
+## Phase 1d — Feedback Iteration 3 (DONE)
+
+| Feedback | File | Fix |
+|----------|------|-----|
+| Bulk Licensing: must select one-by-one + selected films unreadable (blue-on-blue) | `app/rivals.tsx` | (a) Added **quick-select input**: type N → "Pick latest N" or "Top N by BO" presets, plus existing "Select All" and "Clear". (b) Modal background switched from `T.bg` (bright cyan) → `T.panel` (dark grey) so films contrast. (c) Selected film row uses green border + soft green tint (was cyan-on-cyan). |
+| External-IP listing has no "Streaming Rights" option | `app/external-ip.tsx` | (a) Category row is now a wrapping grid (was horizontal scroll cutting Streaming off-screen). (b) Streaming chip gets distinct magenta highlight. (c) New `?category=streaming` URL param is honored when navigated from Franchise/Movie page. (d) Renamed display label to **"Streaming Rights"**. |
+| TV Channels do nothing (no broadcast, no fee, no cable deals) | `src/game/types.ts`, `src/game/sim.ts`, `src/game/state.tsx`, `app/tv-networks.tsx` | New fields on `TVNetwork`: `monthlyFeeUSD`, `programmingMovieIds`, `cableDistributionDeals`. New actions: `setChannelMonthlyFee`, `setChannelProgramming`, `signCableDistributionDeal`. **Manage Channel** modal added in My Channels tab — set subscription fee, pick which of your released movies to broadcast (5+ titles → +1%/wk subs; empty → −0.5%/wk attrition), sign Cable Operator distribution deals ($0.05B per deal × 4 max, each +15% subscribers). `tickTVNetworks` now also credits **weekly subscription revenue** to player cash (subs × fee ÷ 4). Public channels skip subscription (ad-supported). |
+
+## Phase 2 — Still Pending (next iteration)
+- **#3 TV Series creation** in Movie Creator (Prequels/Spinoffs/Sequels; Direct-Streaming / Direct-TV / Hybrid; per-season aggregate; renew & license)
+- **Channel packs** (bundle multiple owned channels at discount → subscriber boost)
+- **Inbound licensing** for player channels (player buys rival content to fill their channel)
 
 ## Architecture Notes
 - App is a **frontend-only Expo Router** game with state in `AsyncStorage` (via `src/game/state.tsx`)

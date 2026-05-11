@@ -4163,17 +4163,72 @@ export function createPlayerTVChannel(state: GameState, args: { name: string; re
   if (state.player.cash < costB) return { state, error: `Need $${costB.toFixed(2)}B cash to launch.` };
   const id = uid('tvn');
   const seedSubs = args.kind === 'premium' ? 0.5 : args.kind === 'cable' ? 1.2 : 3.5;
+  const defaultFee = args.kind === 'premium' ? 14.99 : args.kind === 'cable' ? 6.99 : 0;
   const net: TVNetwork = {
     id, name: args.name.trim(), region: args.region, kind: args.kind,
     subscribers: +seedSubs.toFixed(1), reputation: 50, ownerStudioId: state.player.id,
-    genreFocus: args.genreFocus,
+    genreFocus: args.genreFocus, monthlyFeeUSD: defaultFee, programmingMovieIds: [], cableDistributionDeals: 0,
   };
   const player = { ...state.player, cash: +(state.player.cash - costB).toFixed(3) };
   return { state: { ...st0, player, tvNetworks: [...(st0.tvNetworks || []), net] }, networkId: id };
 }
 
+// V35 — player channel ops
+export function setChannelMonthlyFee(state: GameState, channelId: string, feeUSD: number): { state: GameState; error?: string } {
+  const ch = (state.tvNetworks || []).find(n => n.id === channelId);
+  if (!ch || ch.ownerStudioId !== state.player.id) return { state, error: 'Channel not found or not yours.' };
+  if (feeUSD < 0 || feeUSD > 50) return { state, error: 'Fee must be $0–50/month.' };
+  const tvNetworks = (state.tvNetworks || []).map(n => n.id === channelId ? { ...n, monthlyFeeUSD: feeUSD } : n);
+  return { state: { ...state, tvNetworks } };
+}
+
+export function setChannelProgramming(state: GameState, channelId: string, movieIds: string[]): { state: GameState; error?: string } {
+  const ch = (state.tvNetworks || []).find(n => n.id === channelId);
+  if (!ch || ch.ownerStudioId !== state.player.id) return { state, error: 'Channel not found or not yours.' };
+  // Only allow player-owned released movies
+  const valid = movieIds.filter(mid => state.movies.find(m => m.id === mid && m.studioId === state.player.id && m.status === 'released'));
+  const tvNetworks = (state.tvNetworks || []).map(n => n.id === channelId ? { ...n, programmingMovieIds: valid } : n);
+  return { state: { ...state, tvNetworks } };
+}
+
+export function signCableDistributionDeal(state: GameState, channelId: string): { state: GameState; error?: string; costB?: number } {
+  const ch = (state.tvNetworks || []).find(n => n.id === channelId);
+  if (!ch || ch.ownerStudioId !== state.player.id) return { state, error: 'Channel not found or not yours.' };
+  const current = ch.cableDistributionDeals || 0;
+  if (current >= 4) return { state, error: 'Already maxed at 4 cable distribution deals.' };
+  if (ch.kind === 'public') return { state, error: 'Public channels are already broadcast openly.' };
+  const costB = 0.05 * (current + 1);
+  if (state.player.cash < costB) return { state, error: `Need $${costB.toFixed(2)}B cash.` };
+  const tvNetworks = (state.tvNetworks || []).map(n => n.id === channelId ? { ...n, cableDistributionDeals: current + 1, subscribers: +(n.subscribers * 1.15).toFixed(2) } : n);
+  const player = { ...state.player, cash: +(state.player.cash - costB).toFixed(3) };
+  return { state: { ...state, player, tvNetworks }, costB };
+}
+
 export function tickTVNetworks(state: GameState): GameState {
-  if (!state.tvNetworkDeals || state.tvNetworkDeals.length === 0) return state;
+  // Owned channel revenue: weekly subs * monthlyFee/4. Programming quality affects subscriber growth.
+  let player = state.player;
+  let networks = state.tvNetworks || [];
+  if (networks.length > 0) {
+    networks = networks.map(n => {
+      if (n.ownerStudioId !== state.player.id) return n;
+      // Programming quality boosts subs; no programming → slow attrition
+      const progCount = (n.programmingMovieIds || []).length;
+      let subsDelta = 0;
+      if (progCount >= 5) subsDelta = +(n.subscribers * 0.01).toFixed(3);   // +1%/wk with rich library
+      else if (progCount >= 1) subsDelta = +(n.subscribers * 0.003).toFixed(3);
+      else subsDelta = -+(n.subscribers * 0.005).toFixed(3);                 // -0.5%/wk without content
+      const newSubs = Math.max(0.1, +(n.subscribers + subsDelta).toFixed(2));
+      // Weekly revenue from subs (millions): subs (millions) × monthlyFee × 4.345 weeks/month → /4 weekly
+      const weeklyRevenueM = +((n.subscribers * (n.monthlyFeeUSD || 0)) / 4).toFixed(3);
+      if (weeklyRevenueM > 0) {
+        player = { ...player, cash: +(player.cash + weeklyRevenueM / 1000).toFixed(3) };
+      }
+      return { ...n, subscribers: newSubs };
+    });
+  }
+  if (!state.tvNetworkDeals || state.tvNetworkDeals.length === 0) {
+    return { ...state, tvNetworks: networks, player };
+  }
   const nowKey = state.year * WEEKS_PER_YEAR + state.week;
   let franchises = [...state.franchises];
   let streamingServices = [...(state.streamingServices || [])];
@@ -4188,5 +4243,5 @@ export function tickTVNetworks(state: GameState): GameState {
     streamingServices = streamingServices.map(sv => ({ ...sv, popularity: Math.max(20, +((sv.popularity ?? 50) - 0.02).toFixed(2)) }));
     return d;
   });
-  return { ...state, tvNetworkDeals: updatedDeals, franchises, streamingServices };
+  return { ...state, tvNetworkDeals: updatedDeals, franchises, streamingServices, tvNetworks: networks, player };
 }

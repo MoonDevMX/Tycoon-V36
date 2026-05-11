@@ -24,6 +24,7 @@ export default function Rivals() {
   const [pickRivalId, setPickRivalId] = useState<string | null>(null);
   const [pickSvcId, setPickSvcId] = useState<string | null>(null);
   const [pickYears, setPickYears] = useState('3');
+  const [pickQuickN, setPickQuickN] = useState('');
   const [pickedMovieIds, setPickedMovieIds] = useState<string[]>([]);
   const [pickExclusive, setPickExclusive] = useState(false);
   const [pickTierIds, setPickTierIds] = useState<string[]>([]);
@@ -278,7 +279,7 @@ export default function Rivals() {
           const pickTiersByPrice = pickSvc ? [...pickSvc.tiers].sort((a, b) => a.price - b.price) : [];
           const pickAllTiers = !pickSvc || pickTierIds.length === 0 || pickTierIds.length >= pickSvc.tiers.length;
           return (
-            <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }} edges={['top', 'bottom']}>
+            <SafeAreaView style={{ flex: 1, backgroundColor: T.panel }} edges={['top', 'bottom']}>
               {/* Sticky header */}
               <View style={s.fsHeader}>
                 <TouchableOpacity onPress={() => setPickRivalId(null)} style={s.fsHeaderBtn} testID="pick-close-btn">
@@ -287,7 +288,7 @@ export default function Rivals() {
                 <Text style={s.fsHeaderTitle} numberOfLines={1}>Catalog Pack — {rival.name}</Text>
                 <View style={{ width: 40 }} />
               </View>
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+              <ScrollView style={{ flex: 1, backgroundColor: T.panel }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 <Text style={s.modalSub}>Pick films at least 2 years post-release. Price scales with selection size and term.</Text>
 
                 <Text style={s.fieldLbl}>YOUR STREAMING SERVICE</Text>
@@ -357,7 +358,38 @@ export default function Rivals() {
                 </View>
                 <TextInput value={pickYears} onChangeText={(v) => setPickYears(v.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={2} style={s.inp} testID="pick-years-input" />
 
-                <Text style={[s.fieldLbl, { marginTop: 14 }]}>SELECT FILMS ({pickedMovieIds.length} picked)</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 8 }}>
+                  <Text style={s.fieldLbl}>SELECT FILMS ({pickedMovieIds.length} picked)</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity style={s.quickBtn} onPress={() => setPickedMovieIds([])} testID="pick-clear">
+                      <Text style={s.quickBtnTxt}>Clear</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                {/* V35 — quick-select N latest films via keyboard input */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                  <Text style={{ color: T.textDim, fontSize: 11, fontWeight: '700' }}>Quick-select latest</Text>
+                  <TextInput
+                    value={pickQuickN}
+                    onChangeText={(v) => setPickQuickN(v.replace(/[^0-9]/g, '').slice(0, 3))}
+                    keyboardType="numeric"
+                    placeholder="N"
+                    placeholderTextColor={T.textMute}
+                    style={[s.inp, { flex: 0, width: 60, marginTop: 0, padding: 8, textAlign: 'center' }]}
+                    testID="pick-quick-n"
+                  />
+                  <TouchableOpacity style={s.quickBtn} onPress={() => {
+                    const n = parseInt(pickQuickN, 10) || 0;
+                    if (n <= 0) return;
+                    setPickedMovieIds(eligible.slice(0, n).map(m => m.id));
+                  }} testID="pick-quick-apply"><Text style={s.quickBtnTxt}>Pick latest N</Text></TouchableOpacity>
+                  <TouchableOpacity style={s.quickBtn} onPress={() => {
+                    const n = parseInt(pickQuickN, 10) || 0;
+                    if (n <= 0) return;
+                    const topByBO = [...eligible].sort((a, b) => b.boxOffice - a.boxOffice).slice(0, n);
+                    setPickedMovieIds(topByBO.map(m => m.id));
+                  }} testID="pick-quick-top"><Text style={s.quickBtnTxt}>Top N by BO</Text></TouchableOpacity>
+                </View>
                 <View style={{ marginTop: 6 }}>
                   {eligible.length === 0 ? (
                     <Text style={s.modalSub}>No catalog films are at least 2 years old yet.</Text>
@@ -366,11 +398,11 @@ export default function Rivals() {
                     return (
                       <TouchableOpacity
                         key={m.id}
-                        style={[s.movieCheckRow, selected && { borderColor: T.cyan, backgroundColor: 'rgba(40,200,235,0.12)' }]}
+                        style={[s.movieCheckRow, selected && { borderColor: T.green, backgroundColor: 'rgba(166,226,46,0.18)' }]}
                         onPress={() => setPickedMovieIds(prev => prev.includes(m.id) ? prev.filter(id => id !== m.id) : [...prev, m.id])}
                         testID={`pick-movie-${m.id}`}
                       >
-                        <MaterialCommunityIcons name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={selected ? T.cyan : T.textMute} />
+                        <MaterialCommunityIcons name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={selected ? T.green : T.textMute} />
                         <View style={{ flex: 1, marginLeft: 8 }}>
                           <Text style={s.movieRowTitle} numberOfLines={1}>{m.title}</Text>
                           <Text style={s.movieRowSub}>Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
@@ -524,6 +556,8 @@ const s = StyleSheet.create({
   fsHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.border, backgroundColor: T.cardDark },
   fsHeaderBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   fsHeaderTitle: { flex: 1, color: T.text, fontWeight: '900', fontSize: 16, textAlign: 'center' },
+  quickBtn: { backgroundColor: T.cardDark, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: T.cyan },
+  quickBtnTxt: { color: T.cyan, fontWeight: '900', fontSize: 11 },
   modalCard: { backgroundColor: '#4d5058', padding: 18, borderRadius: 18, borderWidth: 3, borderColor: T.border },
   modalTitle: { color: T.text, fontSize: 22, fontWeight: '900' },
   modalSub: { color: T.textDim, fontSize: 12, marginTop: 4 },

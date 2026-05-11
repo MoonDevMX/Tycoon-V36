@@ -600,6 +600,10 @@ export interface TVNetwork {
   reputation: number;        // 0-100 (drives bid quality)
   ownerStudioId?: string;    // undefined = neutral AI network; equals player.id if user created
   genreFocus?: string[];     // optional genre tags
+  // V35 — player-owned channel operations
+  monthlyFeeUSD?: number;            // subscription fee (per sub/month) — only for owned channels
+  programmingMovieIds?: string[];    // player movies/IPs being broadcast on this channel
+  cableDistributionDeals?: number;   // 0..4 cable operator distribution boosts (+15% subs each)
 }
 
 // A deal between a studio/movie owner and a TV network for licensed content.

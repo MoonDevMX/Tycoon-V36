@@ -18,7 +18,7 @@ const CAT_ICON: Record<IPCategory, string> = {
 
 export default function ExternalIPPage() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tab?: string; listFranchiseId?: string; listMovieId?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; listFranchiseId?: string; listMovieId?: string; category?: string }>();
   const { state, acceptIPOffer, counterIPOffer, rejectIPOffer, createOutboundIPListing, acceptOutboundBid, rejectOutboundBid, counterOutboundBid } = useGame();
   const [tab, setTab] = useState<'inbound' | 'outbound' | 'mine'>(params.tab === 'mine' ? 'mine' : params.tab === 'outbound' ? 'outbound' : 'inbound');
   const [counterId, setCounterId] = useState<string | null>(null);
@@ -40,7 +40,11 @@ export default function ExternalIPPage() {
       setListFranchiseId(null);
       setListOpen(true);
     }
-  }, [params.listFranchiseId, params.listMovieId]);
+    // V35 — honor ?category=streaming when coming from franchise/movie page Marketplace button
+    if (params.category && ['book', 'video_game', 'toy', 'sports', 'comic', 'music', 'streaming'].includes(params.category)) {
+      setListCategory(params.category as IPCategory);
+    }
+  }, [params.listFranchiseId, params.listMovieId, params.category]);
   // Outbound bid counter modal
   const [bidCounterId, setBidCounterId] = useState<string | null>(null);
   const [bcFee, setBcFee] = useState('');
@@ -354,14 +358,14 @@ export default function ExternalIPPage() {
               </>
             )}
             <Text style={s.fieldLbl}>SPIN-OFF CATEGORY</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
               {(['book', 'video_game', 'toy', 'sports', 'comic', 'music', 'streaming'] as IPCategory[]).map(c => (
-                <TouchableOpacity key={c} style={[s.chip, listCategory === c && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setListCategory(c)} testID={`list-cat-${c}`}>
+                <TouchableOpacity key={c} style={[s.chip, listCategory === c && { backgroundColor: c === 'streaming' ? T.magenta : T.cyan, borderColor: c === 'streaming' ? T.magenta : T.cyan }]} onPress={() => setListCategory(c)} testID={`list-cat-${c}`}>
                   <MaterialCommunityIcons name={CAT_ICON[c] as any} size={12} color={listCategory === c ? T.cardDark : T.text} />
-                  <Text style={[s.chipTxt, listCategory === c && { color: T.cardDark }, { marginLeft: 4 }]}>{CAT_LABEL[c]}</Text>
+                  <Text style={[s.chipTxt, listCategory === c && { color: T.cardDark }, { marginLeft: 4 }]}>{c === 'streaming' ? 'Streaming Rights' : CAT_LABEL[c]}</Text>
                 </TouchableOpacity>
               ))}
-            </ScrollView>
+            </View>
             <Text style={s.fieldLbl}>LICENSE TERMS</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
               <TouchableOpacity
