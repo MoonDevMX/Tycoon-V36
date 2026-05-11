@@ -284,8 +284,8 @@ export default function CreateSeriesScreen() {
             const lbl = c.role.startsWith('lead') ? 'LEAD' : 'SUPPORT';
             const genderLbl = c.role.endsWith('actress') ? 'Actress' : 'Actor';
             const tvSalary = +(t.salary * 0.6).toFixed(2);
-            // V37 — Will-sign predictor (use single-film acceptance, 0% BO since TV)
-            const acc = calculateAcceptance(t, 1, tvSalary, 0);
+            // V37 — Will-sign predictor against TV-rate expectations (60% of movie expectations)
+            const acc = calculateAcceptance(t, 1, tvSalary, 0, 0.6);
             const willSign = acc.verdict === 'will_accept' || acc.verdict === 'likely_accept';
             const accColor = willSign ? T.green : acc.verdict === 'considering' ? T.yellow : T.orange;
             const accLabel = willSign ? '✓ Will sign' : acc.verdict === 'considering' ? `🤝 Considering — ${acc.reason}` : `✗ Will reject — ${acc.reason}`;
@@ -370,7 +370,7 @@ export default function CreateSeriesScreen() {
               ) : availableTalents(showTalentPicker).map(t => {
                 const isCrew = showTalentPicker === 'writer' || showTalentPicker === 'director';
                 const tvSalary = +(t.salary * 0.6).toFixed(2);
-                const acc = !isCrew ? calculateAcceptance(t, 1, tvSalary, 0) : null;
+                const acc = !isCrew ? calculateAcceptance(t, 1, tvSalary, 0, 0.6) : null;
                 const willSign = acc ? (acc.verdict === 'will_accept' || acc.verdict === 'likely_accept') : true;
                 const accColor = !acc ? T.green : willSign ? T.green : acc.verdict === 'considering' ? T.yellow : T.orange;
                 return (

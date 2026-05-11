@@ -106,11 +106,33 @@ export default function FranchiseDetail() {
             <Text style={s.statTxt}>None of this franchise's films are currently on any streaming service.</Text>
           ) : carryingServices.map(svc => {
             const ownerStudio = svc.studioId === state.player.id ? state.player : state.rivals.find(r => r.id === svc.studioId);
-            const titleCount = svc.catalogMovieIds.filter(mid => movieIds.has(mid)).length;
+            // V37 — Distinguish owned-catalog vs. licensed-in titles; show earliest expiry for licensed slate.
+            const matchingMovieIds = svc.catalogMovieIds.filter(mid => movieIds.has(mid));
+            const matchingLicenses = (svc.licensedMovies || []).filter(lm => movieIds.has(lm.movieId));
+            const earliestExpiry = matchingLicenses.length > 0
+              ? matchingLicenses.reduce((min, lm) => {
+                  const score = lm.expiresYear * 48 + lm.expiresWeek;
+                  return score < (min.expiresYear * 48 + min.expiresWeek) ? lm : min;
+                }, matchingLicenses[0])
+              : null;
+            const isOwnedByPlayer = svc.studioId === state.player.id;
             return (
-              <View key={svc.id} style={s.streamRow}>
-                <MaterialCommunityIcons name="play-circle" size={18} color={T.magenta} />
-                <Text style={s.statTxt} numberOfLines={1}>{svc.name} ({ownerStudio?.name}) · {titleCount} title{titleCount > 1 ? 's' : ''}</Text>
+              <View key={svc.id} style={[s.streamRow, { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: 6, gap: 2 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <MaterialCommunityIcons name="play-circle" size={18} color={T.magenta} />
+                  <Text style={s.statTxt} numberOfLines={1}>
+                    <Text style={{ color: T.text, fontWeight: '900' }}>{svc.name}</Text> ({ownerStudio?.name}) · {matchingMovieIds.length} title{matchingMovieIds.length === 1 ? '' : 's'}
+                  </Text>
+                </View>
+                {earliestExpiry ? (
+                  <Text style={[s.statTxt, { color: T.yellow, fontSize: 11, marginLeft: 24 }]}>
+                    Licensed-in · expires W{earliestExpiry.expiresWeek}/Y{earliestExpiry.expiresYear}{matchingLicenses.length > 1 ? ` (earliest of ${matchingLicenses.length})` : ''}{earliestExpiry.exclusivity ? ' · EXCLUSIVE' : ''}
+                  </Text>
+                ) : (
+                  <Text style={[s.statTxt, { color: T.green, fontSize: 11, marginLeft: 24 }]}>
+                    {isOwnedByPlayer ? 'Owned catalog (no expiry)' : 'Rival\'s owned catalog (not licensed — wait for unwind or buy IP)'}
+                  </Text>
+                )}
               </View>
             );
           })}
@@ -223,7 +245,7 @@ export default function FranchiseDetail() {
               >
                 <MaterialCommunityIcons name="lock-open-variant" size={24} color={T.yellow} />
                 <Text style={[s.btnT, { color: T.yellow }]}>License IP (Spin-offs)</Text>
-                <Text style={s.btnSub}>Book / Game / Toy / Comic / Music / Streaming series. Choose exclusive or open.</Text>
+                <Text style={s.btnSub}>Book / Game / Toy / Comic / Music. Choose exclusive or open.</Text>
               </TouchableOpacity>
             </View>
           </>

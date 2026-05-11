@@ -1109,19 +1109,21 @@ export function calculateTalentExpectations(talent: Talent, numMovies: number): 
 }
 
 // Calculate acceptance probability based on offer vs expectations
-export function calculateAcceptance(talent: Talent, numMovies: number, upfront: number, boPercent: number): {
+export function calculateAcceptance(talent: Talent, numMovies: number, upfront: number, boPercent: number, expectationMultiplier: number = 1.0): {
   probability: number;
   verdict: 'will_accept' | 'likely_accept' | 'considering' | 'unlikely' | 'will_reject';
   reason: string;
 } {
   const exp = calculateTalentExpectations(talent, numMovies);
+  // V37 — TV/lower-tier work pays less; scale expectations accordingly so a fair TV rate isn't mis-labeled as "insulting".
+  const adjustedExpected = exp.expectedTotal * expectationMultiplier;
   
   // Estimate BO value: assume average movie makes $150M, talent gets boPercent of that
   const estimatedBoValue = 150 * (boPercent / 100) * numMovies;
   const totalOfferValue = upfront + estimatedBoValue;
   
   // How does offer compare to expected?
-  const ratio = totalOfferValue / exp.expectedTotal;
+  const ratio = totalOfferValue / adjustedExpected;
   
   let probability: number;
   let verdict: 'will_accept' | 'likely_accept' | 'considering' | 'unlikely' | 'will_reject';

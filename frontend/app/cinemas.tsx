@@ -1072,10 +1072,10 @@ export default function CinemasScreen() {
 
       {/* QUICK BULK modal — quantity input, no per-cinema tapping. Filters by region/size, applies amenities or rename to first N matching. */}
       <Modal visible={quickOpen} transparent animationType="slide" onRequestClose={() => setQuickOpen(false)}>
-        <View style={s.modalBg}>
-          <SafeAreaView edges={['top']} style={{ width: '100%' }}>
-            <View style={[s.modalCard, { maxHeight: '92%' }]}>
-              <ScrollView contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+        <SafeAreaView style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)' }} edges={['top', 'bottom']}>
+          <View style={{ flex: 1, padding: 12 }}>
+            <View style={{ flex: 1, backgroundColor: '#4d5058', borderRadius: 18, borderWidth: 3, borderColor: T.border, overflow: 'hidden' }}>
+              <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 {/* Mode toggle */}
                 <View style={{ flexDirection: 'row', gap: 6, marginBottom: 10 }}>
                   <TouchableOpacity
@@ -1242,8 +1242,8 @@ export default function CinemasScreen() {
                 })()}
               </ScrollView>
             </View>
-          </SafeAreaView>
-        </View>
+          </View>
+        </SafeAreaView>
       </Modal>
 
       {/* SUPPLIER DEAL modal — sign a blanket distribution agreement with a rival studio */}

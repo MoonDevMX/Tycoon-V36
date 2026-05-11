@@ -144,12 +144,13 @@ const s = StyleSheet.create({
   sectionHeader: {
     backgroundColor: T.cardDark,
     paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: T.cyan,
+    paddingVertical: 10,
+    borderLeftWidth: 5,
+    borderLeftColor: T.cyan,
+    marginTop: 8,
+    marginBottom: 2,
   },
-  sectionTitle: { color: T.text, fontSize: 18, fontWeight: '800' },
+  sectionTitle: { color: T.text, fontSize: 17, fontWeight: '900', letterSpacing: 0.5 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
