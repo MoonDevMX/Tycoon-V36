@@ -290,6 +290,36 @@ export interface GameState {
   tvNetworks?: TVNetwork[];          // catalog of all networks (seeded + player-created)
   tvNetworkDeals?: TVNetworkDeal[];  // active/pending licensing deals
   tvSeries?: TVSeries[];             // TV series the player has created
+  // V35 — Channel Packs
+  channelPacks?: ChannelPack[];
+  // V35 — Inbound channel licensing (player buys rival movies to programme)
+  channelContentLicenses?: ChannelContentLicense[];
+}
+
+// V35 — Channel Pack: bundle 2+ owned channels for discounted price → subscriber boost
+export interface ChannelPack {
+  id: string;
+  name: string;
+  ownerStudioId: string;
+  channelIds: string[];   // 2+ owned channels
+  monthlyFeeUSD: number;  // bundle price (typically < sum of individual fees)
+  subscribers: number;    // pack-only subs
+  createdWeek: number;
+  createdYear: number;
+}
+
+// V35 — Channel content license: player channel buys rights to broadcast a rival's movies
+export interface ChannelContentLicense {
+  id: string;
+  channelId: string;     // player's channel
+  rivalStudioId: string; // movie owner
+  movieIds: string[];
+  feeB: number;
+  years: number;
+  startWeek: number;
+  startYear: number;
+  status: 'pending' | 'active' | 'expired' | 'rejected';
+  counterFeeB?: number;
 }
 
 // Cinema Supplier Deal — long-running blanket distribution agreement where a rival studio
@@ -639,6 +669,9 @@ export interface TVSeries {
   streamingWindowWeeks?: number;     // 0 day-and-date, 4, 8, 12
   // tv target (for 'tv' or 'hybrid')
   tvNetworkId?: string;
-  seasons: { number: number; episodes: number; budgetM: number; avgScore?: number; renewed?: boolean }[];
+  seasons: { number: number; episodes: number; budgetM: number; avgScore?: number; renewed?: boolean; releaseWeek?: number; releaseYear?: number }[];
+  // Production tracking (current season being produced)
+  productionSeason?: number;       // 1-based; undefined once fully released
+  productionWeeksLeft?: number;    // weeks until current season releases
 }
 

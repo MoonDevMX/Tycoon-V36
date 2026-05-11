@@ -16,7 +16,7 @@ const KIND_COLOR: Record<TVChannelKind, string> = { public: T.cyan, cable: T.yel
 type Tab = 'networks' | 'deals' | 'mine';
 
 export default function TVNetworksScreen() {
-  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal } = useGame();
+  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense } = useGame();
   const [tab, setTab] = useState<Tab>('networks');
   const [regionFilter, setRegionFilter] = useState<TVNetworkRegion | 'All'>('All');
   const [kindFilter, setKindFilter] = useState<TVChannelKind | 'All'>('All');
@@ -36,6 +36,16 @@ export default function TVNetworksScreen() {
   const [manageChannelId, setManageChannelId] = useState<string | null>(null);
   const [feeInput, setFeeInput] = useState('');
   const [progPicks, setProgPicks] = useState<string[]>([]);
+  // V35 — Channel Pack & Inbound License modals
+  const [packOpen, setPackOpen] = useState(false);
+  const [packName, setPackName] = useState('');
+  const [packChannelIds, setPackChannelIds] = useState<string[]>([]);
+  const [packFee, setPackFee] = useState('19.99');
+  const [licenseChannelId, setLicenseChannelId] = useState<string | null>(null);
+  const [licenseRivalId, setLicenseRivalId] = useState<string | null>(null);
+  const [licensePicks, setLicensePicks] = useState<string[]>([]);
+  const [licenseYears, setLicenseYears] = useState('3');
+  const [licenseFee, setLicenseFee] = useState('0.5');
 
 
   if (!state) return null;
@@ -192,34 +202,83 @@ export default function TVNetworksScreen() {
             <MaterialCommunityIcons name="plus-circle" size={18} color={T.cardDark} />
             <Text style={s.bigBtnTxt}>LAUNCH NEW CHANNEL</Text>
           </TouchableOpacity>
+          {playerNets.length >= 2 ? (
+            <TouchableOpacity style={[s.bigBtn, { backgroundColor: T.yellow, marginTop: 0 }]} onPress={() => { setPackOpen(true); setPackChannelIds([]); setPackName(''); setPackFee('19.99'); }} testID="pack-create-open">
+              <MaterialCommunityIcons name="package-variant" size={18} color={T.cardDark} />
+              <Text style={s.bigBtnTxt}>CREATE CHANNEL PACK (BUNDLE)</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {(state.channelPacks || []).filter(p => p.ownerStudioId === state.player.id).length > 0 ? (
+            <>
+              <Text style={[s.filterLbl, { marginTop: 12 }]}>YOUR CHANNEL PACKS</Text>
+              {(state.channelPacks || []).filter(p => p.ownerStudioId === state.player.id).map(p => {
+                const inc = networks.filter((n: any) => p.channelIds.includes(n.id));
+                const weeklyRevM = +((p.subscribers * p.monthlyFeeUSD) / 4).toFixed(2);
+                return (
+                  <View key={p.id} style={s.netCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.netName}>{p.name}</Text>
+                        <Text style={s.netSub}>{inc.length} channels · ${p.monthlyFeeUSD.toFixed(2)}/mo · {p.subscribers.toFixed(1)}M subs</Text>
+                        <Text style={[s.netSub, { color: T.green }]}>~${weeklyRevM}M/wk revenue</Text>
+                      </View>
+                      <TouchableOpacity onPress={() => { deleteChannelPack(p.id); }} testID={`pack-del-${p.id}`}>
+                        <MaterialCommunityIcons name="delete" size={18} color={T.red} />
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={[s.netHint, { marginTop: 4 }]}>{inc.map((c: any) => c.name).join(' · ')}</Text>
+                  </View>
+                );
+              })}
+            </>
+          ) : null}
+
           {playerNets.length === 0 ? (
             <Text style={s.empty}>You don't own any channels yet. Launch one above to start broadcasting.</Text>
-          ) : playerNets.map((n: any) => {
-            const progCount = (n.programmingMovieIds || []).length;
-            const weeklyRevM = +((n.subscribers * (n.monthlyFeeUSD || 0)) / 4).toFixed(2);
-            return (
-              <View key={n.id} style={s.netCard}>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <View style={[s.kindBadge, { backgroundColor: KIND_COLOR[n.kind as TVChannelKind] }]}>
-                    <Text style={s.kindBadgeTxt}>{KIND_LABEL[n.kind as TVChannelKind]}</Text>
+          ) : (
+            <>
+              <Text style={[s.filterLbl, { marginTop: 12 }]}>YOUR CHANNELS</Text>
+              {playerNets.map((n: any) => {
+                const progCount = (n.programmingMovieIds || []).length;
+                const weeklyRevM = +((n.subscribers * (n.monthlyFeeUSD || 0)) / 4).toFixed(2);
+                return (
+                  <View key={n.id} style={s.netCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <View style={[s.kindBadge, { backgroundColor: KIND_COLOR[n.kind as TVChannelKind] }]}>
+                        <Text style={s.kindBadgeTxt}>{KIND_LABEL[n.kind as TVChannelKind]}</Text>
+                      </View>
+                      <View style={{ flex: 1, marginLeft: 8 }}>
+                        <Text style={s.netName}>{n.name}</Text>
+                        <Text style={s.netSub}>{n.region} · {n.subscribers}M subs · ${(n.monthlyFeeUSD || 0).toFixed(2)}/mo · {progCount} on-air</Text>
+                        <Text style={[s.netSub, { color: T.green }]}>~${weeklyRevM}M/wk revenue {n.cableDistributionDeals ? `· ${n.cableDistributionDeals} cable deals` : ''}</Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                      <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.yellow, flex: 1 }]} onPress={() => {
+                        setManageChannelId(n.id);
+                        setFeeInput(String(n.monthlyFeeUSD ?? 0));
+                        setProgPicks(n.programmingMovieIds || []);
+                      }} testID={`tv-manage-${n.id}`}>
+                        <MaterialCommunityIcons name="cog" size={16} color={T.cardDark} />
+                        <Text style={s.dealBtnTxt}>Manage</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.cyan, flex: 1 }]} onPress={() => {
+                        setLicenseChannelId(n.id);
+                        setLicenseRivalId(state.rivals[0]?.id || null);
+                        setLicensePicks([]);
+                        setLicenseYears('3');
+                        setLicenseFee('0.5');
+                      }} testID={`tv-license-${n.id}`}>
+                        <MaterialCommunityIcons name="shopping" size={16} color={T.cardDark} />
+                        <Text style={s.dealBtnTxt}>License Content</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                  <View style={{ flex: 1, marginLeft: 8 }}>
-                    <Text style={s.netName}>{n.name}</Text>
-                    <Text style={s.netSub}>{n.region} · {n.subscribers}M subs · ${(n.monthlyFeeUSD || 0).toFixed(2)}/mo · {progCount} on-air</Text>
-                    <Text style={[s.netSub, { color: T.green }]}>~${weeklyRevM}M/wk revenue {n.cableDistributionDeals ? `· ${n.cableDistributionDeals} cable deals` : ''}</Text>
-                  </View>
-                </View>
-                <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.yellow }]} onPress={() => {
-                  setManageChannelId(n.id);
-                  setFeeInput(String(n.monthlyFeeUSD ?? 0));
-                  setProgPicks(n.programmingMovieIds || []);
-                }} testID={`tv-manage-${n.id}`}>
-                  <MaterialCommunityIcons name="cog" size={16} color={T.cardDark} />
-                  <Text style={s.dealBtnTxt}>Manage Channel</Text>
-                </TouchableOpacity>
-              </View>
-            );
-          })}
+                );
+              })}
+            </>
+          )}
         </ScrollView>
       )}
 
@@ -414,6 +473,126 @@ export default function TVNetworksScreen() {
                     </TouchableOpacity>
                   </>
                 ) : null}
+              </ScrollView>
+            </SafeAreaView>
+          );
+        })() : null}
+      </Modal>
+      {/* V35 — Create Channel Pack */}
+      <Modal visible={packOpen} animationType="slide" onRequestClose={() => setPackOpen(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: T.panel }} edges={['top', 'bottom']}>
+          <View style={s.fsHeader}>
+            <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setPackOpen(false)}><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+            <Text style={s.fsHeaderTitle}>Create Channel Pack</Text>
+            <View style={{ width: 40 }} />
+          </View>
+          <ScrollView style={{ flex: 1, backgroundColor: T.panel }} contentContainerStyle={{ padding: 16 }}>
+            <Text style={s.netHint}>Bundle 2+ owned channels under one subscription. Synergy: pack subscriber base = avg(channel subs) × 0.30 × (1 + 0.10 × N channels).</Text>
+            <Text style={s.lbl}>PACK NAME</Text>
+            <TextInput value={packName} onChangeText={setPackName} placeholder="e.g. Premium Bundle" placeholderTextColor={T.textMute} maxLength={32} style={s.inp} testID="pack-name" />
+            <Text style={s.lbl}>BUNDLE FEE ($/month)</Text>
+            <TextInput value={packFee} onChangeText={(v) => setPackFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={6} style={s.inp} testID="pack-fee" />
+            <Text style={s.lbl}>INCLUDED CHANNELS ({packChannelIds.length} picked)</Text>
+            {playerNets.map((n: any) => {
+              const sel = packChannelIds.includes(n.id);
+              return (
+                <TouchableOpacity key={n.id} style={[s.movieRow, sel && { borderColor: T.yellow, backgroundColor: 'rgba(244,208,63,0.18)' }]}
+                  onPress={() => setPackChannelIds(prev => prev.includes(n.id) ? prev.filter(x => x !== n.id) : [...prev, n.id])} testID={`pack-pick-${n.id}`}>
+                  <MaterialCommunityIcons name={sel ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={sel ? T.yellow : T.textMute} />
+                  <View style={{ flex: 1, marginLeft: 8 }}>
+                    <Text style={s.movieTxt}>{n.name}</Text>
+                    <Text style={s.movieSub}>{KIND_LABEL[n.kind as TVChannelKind]} · {n.subscribers}M subs · ${(n.monthlyFeeUSD || 0).toFixed(2)}/mo</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity style={s.submit} onPress={() => {
+              const r = createChannelPack({ name: packName, channelIds: packChannelIds, monthlyFeeUSD: parseFloat(packFee) || 0 });
+              if (r.error) { uiAlert('Failed', r.error); return; }
+              setPackOpen(false);
+              uiAlert('Pack created ✓', `${packName} is live with ${packChannelIds.length} channels.`);
+            }} testID="pack-submit">
+              <MaterialCommunityIcons name="package-variant-closed" size={20} color={T.cardDark} />
+              <Text style={s.submitTxt}>CREATE PACK</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* V35 — License rival content for player channel */}
+      <Modal visible={!!licenseChannelId} animationType="slide" onRequestClose={() => setLicenseChannelId(null)}>
+        {licenseChannelId ? (() => {
+          const ch = playerNets.find((n: any) => n.id === licenseChannelId);
+          if (!ch) return null;
+          const rival = state.rivals.find(r => r.id === licenseRivalId);
+          const rivalMovies = rival ? state.movies.filter(m => m.studioId === rival.id && m.status === 'released') : [];
+          const yrs = parseInt(licenseYears, 10) || 0;
+          const fair = licensePicks.length > 0 && rival ? quoteChannelContentLicense({ rivalStudioId: rival.id, movieIds: licensePicks, years: yrs }).feeB : 0;
+          return (
+            <SafeAreaView style={{ flex: 1, backgroundColor: T.panel }} edges={['top', 'bottom']}>
+              <View style={s.fsHeader}>
+                <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setLicenseChannelId(null)}><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+                <Text style={s.fsHeaderTitle} numberOfLines={1}>License Content → {ch.name}</Text>
+                <View style={{ width: 40 }} />
+              </View>
+              <ScrollView style={{ flex: 1, backgroundColor: T.panel }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+                <Text style={s.netHint}>Pay rival studios upfront to broadcast their released movies on your channel for the term. Adds to programming.</Text>
+                <Text style={s.lbl}>RIVAL STUDIO</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                  {state.rivals.map(r => (
+                    <TouchableOpacity key={r.id} style={[s.chip, licenseRivalId === r.id && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => { setLicenseRivalId(r.id); setLicensePicks([]); }} testID={`lic-rival-${r.id}`}>
+                      <Text style={[s.chipTxt, licenseRivalId === r.id && { color: T.cardDark }]}>{r.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                <Text style={s.lbl}>YEARS</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {[1, 3, 5, 7, 10].map(y => (
+                    <TouchableOpacity key={y} style={[s.chip, parseInt(licenseYears, 10) === y && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => setLicenseYears(String(y))} testID={`lic-yrs-${y}`}>
+                      <Text style={[s.chipTxt, parseInt(licenseYears, 10) === y && { color: T.cardDark }]}>{y}yr</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={s.lbl}>SELECT MOVIES ({licensePicks.length} picked)</Text>
+                {rivalMovies.length === 0 ? (
+                  <Text style={s.empty}>No eligible released movies from this rival.</Text>
+                ) : rivalMovies.map(m => {
+                  const sel = licensePicks.includes(m.id);
+                  return (
+                    <TouchableOpacity key={m.id} style={[s.movieRow, sel && { borderColor: T.green, backgroundColor: 'rgba(166,226,46,0.18)' }]}
+                      onPress={() => setLicensePicks(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])} testID={`lic-pick-${m.id}`}>
+                      <MaterialCommunityIcons name={sel ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={sel ? T.green : T.textMute} />
+                      <View style={{ flex: 1, marginLeft: 8 }}>
+                        <Text style={s.movieTxt} numberOfLines={1}>{m.title}</Text>
+                        <Text style={s.movieSub}>Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                <Text style={s.lbl}>YOUR OFFER ($B upfront)</Text>
+                <TextInput value={licenseFee} onChangeText={(v) => setLicenseFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={6} style={s.inp} testID="lic-fee" />
+                {fair > 0 ? (
+                  <View style={s.quoteBox}>
+                    <Text style={s.quoteLbl}>FAIR VALUE</Text>
+                    <Text style={s.quoteVal}>${fair.toFixed(2)}B</Text>
+                    <Text style={s.quoteSub}>Offer at ~fair value to close; underbidding risks counter.</Text>
+                  </View>
+                ) : null}
+
+                <TouchableOpacity style={s.submit} onPress={() => {
+                  if (!licenseChannelId || !licenseRivalId) return;
+                  const r = proposeChannelContentLicense({ channelId: licenseChannelId, rivalStudioId: licenseRivalId, movieIds: licensePicks, askingFeeB: parseFloat(licenseFee) || 0, years: yrs });
+                  if (r.error) { uiAlert('Failed', r.error); return; }
+                  setLicenseChannelId(null);
+                  if (r.accepted) uiAlert('Deal signed ✓', 'Movies are now broadcasting on your channel.');
+                  else uiAlert('Counter received', `Rival countered at $${r.counterFeeB?.toFixed(2)}B. Accept in News.`);
+                }} testID="lic-submit">
+                  <MaterialCommunityIcons name="handshake" size={20} color={T.cardDark} />
+                  <Text style={s.submitTxt}>SUBMIT OFFER</Text>
+                </TouchableOpacity>
               </ScrollView>
             </SafeAreaView>
           );

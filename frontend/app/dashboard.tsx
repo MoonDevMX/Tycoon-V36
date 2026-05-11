@@ -264,6 +264,21 @@ export default function Dashboard() {
             testID="tv-networks-btn"
           />
         </View>
+        <View style={{ flexDirection: 'row', paddingHorizontal: 12, marginTop: 8, gap: 8 }}>
+          <GreyButton
+            label="TV Series"
+            sublabel={(() => {
+              const sr = (state.tvSeries || []).filter(s => s.studioId === player.id);
+              const inProd = sr.filter(s => s.productionWeeksLeft !== undefined).length;
+              return `${sr.length} series · ${inProd} in production`;
+            })()}
+            onPress={() => router.push('/series' as any)}
+            style={{ flex: 1 }}
+            icon="movie-roll"
+            iconColor={T.magenta}
+            testID="tv-series-btn"
+          />
+        </View>
         <View style={{ paddingHorizontal: 12, marginTop: 6 }}>
           {(() => {
             const playerId = state.player.id;

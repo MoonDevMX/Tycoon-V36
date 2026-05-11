@@ -54,10 +54,26 @@ Cloned & synced into `/app` on 2026-02-11.
 | External-IP listing has no "Streaming Rights" option | `app/external-ip.tsx` | (a) Category row is now a wrapping grid (was horizontal scroll cutting Streaming off-screen). (b) Streaming chip gets distinct magenta highlight. (c) New `?category=streaming` URL param is honored when navigated from Franchise/Movie page. (d) Renamed display label to **"Streaming Rights"**. |
 | TV Channels do nothing (no broadcast, no fee, no cable deals) | `src/game/types.ts`, `src/game/sim.ts`, `src/game/state.tsx`, `app/tv-networks.tsx` | New fields on `TVNetwork`: `monthlyFeeUSD`, `programmingMovieIds`, `cableDistributionDeals`. New actions: `setChannelMonthlyFee`, `setChannelProgramming`, `signCableDistributionDeal`. **Manage Channel** modal added in My Channels tab — set subscription fee, pick which of your released movies to broadcast (5+ titles → +1%/wk subs; empty → −0.5%/wk attrition), sign Cable Operator distribution deals ($0.05B per deal × 4 max, each +15% subscribers). `tickTVNetworks` now also credits **weekly subscription revenue** to player cash (subs × fee ÷ 4). Public channels skip subscription (ad-supported). |
 
-## Phase 2 — Still Pending (next iteration)
-- **#3 TV Series creation** in Movie Creator (Prequels/Spinoffs/Sequels; Direct-Streaming / Direct-TV / Hybrid; per-season aggregate; renew & license)
-- **Channel packs** (bundle multiple owned channels at discount → subscriber boost)
-- **Inbound licensing** for player channels (player buys rival content to fill their channel)
+## Phase 2 — TV Series + Channel Packs + Inbound Licensing (DONE)
+
+### TV Series Creation (#3)
+- New `/create-series` page — full form: Title, Brand (Original / Sequel / Prequel / Spinoff), Parent Franchise picker (for non-originals), Seasons (1–5), Episodes/Season (6/8/10/13/16/22), Budget/Season ($M), Release Strategy (Direct-to-TV / Direct-to-Streaming / Hybrid), service+tier picker, TV network picker, Hybrid window (0/4/8/12w).
+- New `/series` page — shows all your series, seasons with release status & scores, RENEW button (pay budget × add new season).
+- Sim: `createTVSeries`, `renewTVSeries`, `tickTVSeries` (production ticks each week, season releases when timer hits 0 → boosts franchise popularity +2, streaming subscriber bonus 80k–300k, TV network license fee paid).
+- Production timeline scales with episode count (≈ 4 + 0.5×eps weeks per season).
+- Dashboard tile "TV Series" with live counts.
+
+### Channel Packs (Bundle)
+- New `createChannelPack` action — bundle 2+ owned channels into a pack with shared monthly fee. Synergy: pack subscribers = avg(channel subs) × 0.30 × (1 + 0.10 × N channels).
+- New `tickChannelPacks` — weekly subscriber growth based on combined programming (10+ titles → +1.5%/wk, fewer → slower or attrition) and revenue (subs × fee ÷ 4 credited weekly).
+- UI: "CREATE CHANNEL PACK (BUNDLE)" button in My Channels tab (appears when ≥2 channels owned). Pick channels, set bundle fee. Existing packs listed with revenue and delete option.
+
+### Inbound Channel Licensing (player channel buys rival movies)
+- `quoteChannelContentLicense` and `proposeChannelContentLicense` actions. Player pays rival studio cash upfront for rights to broadcast for N years. Accepts if asking ≥ 80% of fair (~12% of BO × years multiplier); otherwise rival counters.
+- Movies are added to channel's `programmingMovieIds` on accept.
+- UI: "License Content" button on each owned channel → modal picks rival, years, films, asking fee, shows fair value, submit. Accept-counter / reject-counter flow via `acceptChannelContentCounter` / `rejectChannelContentCounter`.
+
+App bundles cleanly (911 modules — 2 new pages added).
 
 ## Architecture Notes
 - App is a **frontend-only Expo Router** game with state in `AsyncStorage` (via `src/game/state.tsx`)

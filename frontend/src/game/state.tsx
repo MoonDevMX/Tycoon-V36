@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { GameState, Talent, Gender, Movie } from './types';
-import { newGame, simulateWeek as simWeek, simulateMultiple as simMulti, tickWeek, createMovie as createMov, launchPlayerStreamingService as launchSvc, updatePlayerStreamingService as updateSvc, deletePlayerStreamingService as deleteSvc, addMovieToStreaming as addToStream, setMovieTierAccess as setTierAcc, setLicensedMovieTierAccess as setLicTierAcc, removeMovieFromStreaming as removeFromStream, hireTalent as hireT, fireTalent as fireT, calculateTalentExpectations, calculateAcceptance, licenseMovieToStreaming as licenseStream, negotiateMovieLicense as negLicense, renewLicense as renewLic, setMovieReleaseDate as setRelDate, holdMovie as holdMov, setMarketingAllocation as setMktAlloc, setMarketingAuto as setMktAuto, setMarketingAutoBulk as setMktAutoBulk, computeOptimalMarketingAllocation as computeOptMkt, computeLicenseFee, acceptLicenseOffer as acceptLO, counterLicenseOffer as counterLO, rejectLicenseOffer as rejectLO, signNegotiatedContract as signNeg, placeFestivalBid as bidFest, signCinemaDeal as signCine, generateCinemaProposals as genCineProp, approveCinemaProposal as appCineProp, rejectCinemaProposal as rejCineProp, bulkSignCinemaDeals as bulkSignCine, scheduleMovieInCinemas as schedMovCine, unscheduleMovieFromCinemas as unschedMovCine, bulkLicenseMoviesToService as bulkLicMov, buildOwnedCinemas as buildOwnCin, scheduleMoviesInOwnedCinemas as schedOwnCin, unscheduleOwnedCinemaRun as unschedOwnCinRun, demolishOwnedCinema as demolishOwnCin, renameOwnedCinema as renameOwnCin, toggleOwnedCinemaAmenity as toggleOwnCinAm, setOwnedCinemaCustomization as setOwnCinCust, TICKET_PRICE_SPECS, FOOD_SPECS, MERCH_SPECS, OWNED_CINEMA_SPECS, AMENITY_SPECS, quoteCinemaSupplierDeal as quoteCinSup, signCinemaSupplierDeal as signCinSup, cancelCinemaSupplierDeal as cancelCinSup, setMovieDescription as setMovDesc, signBulkLicenseDeal as signBLD, quoteBulkLicenseDeal as quoteBLD, signFranchiseBulkLicense as signFBL, quoteFranchiseBulkLicense as quoteFBL, proposeFranchiseTrade as propFr, acceptFranchiseOffer as accFr, counterFranchiseOffer as cntFr, rejectFranchiseOffer as rejFr, quoteFranchiseValue as qFr, proposeBulkCatalogLicense as propBC, acceptBulkCatalogOffer as accBC, counterBulkCatalogOffer as cntBC, rejectBulkCatalogOffer as rejBC, quoteBulkCatalogValue as qBC, quoteFutureReleasesValueB as qFut, quoteFranchiseBulkValueB as qFrBulk, acceptIPOffer as accIP, counterIPOffer as cntIP, rejectIPOffer as rejIP, quoteIPOffer as qIP, createOutboundIPListing as createOL, acceptOutboundBid as accOB, rejectOutboundBid as rejOB, counterOutboundBid as cntOB, ensureTVNetworks as ensureTVN, quoteTVNetworkDeal as qTVD, proposeTVNetworkDeal as propTVD, acceptTVNetworkCounter as accTVD, rejectTVNetworkCounter as rejTVD, createPlayerTVChannel as createPTVC, setChannelMonthlyFee as setChFee, setChannelProgramming as setChProg, signCableDistributionDeal as signCD, LaunchStreamingArgs, HireTalentArgs, LicenseMovieArgs, BulkLicenseDealParams, FranchiseBulkLicenseParams } from './sim';
+import { newGame, simulateWeek as simWeek, simulateMultiple as simMulti, tickWeek, createMovie as createMov, launchPlayerStreamingService as launchSvc, updatePlayerStreamingService as updateSvc, deletePlayerStreamingService as deleteSvc, addMovieToStreaming as addToStream, setMovieTierAccess as setTierAcc, setLicensedMovieTierAccess as setLicTierAcc, removeMovieFromStreaming as removeFromStream, hireTalent as hireT, fireTalent as fireT, calculateTalentExpectations, calculateAcceptance, licenseMovieToStreaming as licenseStream, negotiateMovieLicense as negLicense, renewLicense as renewLic, setMovieReleaseDate as setRelDate, holdMovie as holdMov, setMarketingAllocation as setMktAlloc, setMarketingAuto as setMktAuto, setMarketingAutoBulk as setMktAutoBulk, computeOptimalMarketingAllocation as computeOptMkt, computeLicenseFee, acceptLicenseOffer as acceptLO, counterLicenseOffer as counterLO, rejectLicenseOffer as rejectLO, signNegotiatedContract as signNeg, placeFestivalBid as bidFest, signCinemaDeal as signCine, generateCinemaProposals as genCineProp, approveCinemaProposal as appCineProp, rejectCinemaProposal as rejCineProp, bulkSignCinemaDeals as bulkSignCine, scheduleMovieInCinemas as schedMovCine, unscheduleMovieFromCinemas as unschedMovCine, bulkLicenseMoviesToService as bulkLicMov, buildOwnedCinemas as buildOwnCin, scheduleMoviesInOwnedCinemas as schedOwnCin, unscheduleOwnedCinemaRun as unschedOwnCinRun, demolishOwnedCinema as demolishOwnCin, renameOwnedCinema as renameOwnCin, toggleOwnedCinemaAmenity as toggleOwnCinAm, setOwnedCinemaCustomization as setOwnCinCust, TICKET_PRICE_SPECS, FOOD_SPECS, MERCH_SPECS, OWNED_CINEMA_SPECS, AMENITY_SPECS, quoteCinemaSupplierDeal as quoteCinSup, signCinemaSupplierDeal as signCinSup, cancelCinemaSupplierDeal as cancelCinSup, setMovieDescription as setMovDesc, signBulkLicenseDeal as signBLD, quoteBulkLicenseDeal as quoteBLD, signFranchiseBulkLicense as signFBL, quoteFranchiseBulkLicense as quoteFBL, proposeFranchiseTrade as propFr, acceptFranchiseOffer as accFr, counterFranchiseOffer as cntFr, rejectFranchiseOffer as rejFr, quoteFranchiseValue as qFr, proposeBulkCatalogLicense as propBC, acceptBulkCatalogOffer as accBC, counterBulkCatalogOffer as cntBC, rejectBulkCatalogOffer as rejBC, quoteBulkCatalogValue as qBC, quoteFutureReleasesValueB as qFut, quoteFranchiseBulkValueB as qFrBulk, acceptIPOffer as accIP, counterIPOffer as cntIP, rejectIPOffer as rejIP, quoteIPOffer as qIP, createOutboundIPListing as createOL, acceptOutboundBid as accOB, rejectOutboundBid as rejOB, counterOutboundBid as cntOB, ensureTVNetworks as ensureTVN, quoteTVNetworkDeal as qTVD, proposeTVNetworkDeal as propTVD, acceptTVNetworkCounter as accTVD, rejectTVNetworkCounter as rejTVD, createPlayerTVChannel as createPTVC, setChannelMonthlyFee as setChFee, setChannelProgramming as setChProg, signCableDistributionDeal as signCD, createTVSeries as createTVS, renewTVSeries as renewTVS, createChannelPack as createChP, deleteChannelPack as delChP, quoteChannelContentLicense as qCCL, proposeChannelContentLicense as propCCL, acceptChannelContentCounter as accCCL, rejectChannelContentCounter as rejCCL, LaunchStreamingArgs, HireTalentArgs, LicenseMovieArgs, BulkLicenseDealParams, FranchiseBulkLicenseParams } from './sim';
 import type { CinemaRegion, OwnedCinemaSize } from './types';
 import { FranchiseOfferKind } from './types';
 import { GENRES } from './data';
@@ -164,6 +164,17 @@ type Ctx = {
   setChannelMonthlyFee: (channelId: string, feeUSD: number) => { error?: string };
   setChannelProgramming: (channelId: string, movieIds: string[]) => { error?: string };
   signCableDistributionDeal: (channelId: string) => { error?: string; costB?: number };
+  // V35 — TV Series
+  createTVSeries: (args: any) => { error?: string; seriesId?: string };
+  renewTVSeries: (seriesId: string, args: { episodes: number; budgetM: number }) => { error?: string };
+  // V35 — Channel Packs
+  createChannelPack: (args: { name: string; channelIds: string[]; monthlyFeeUSD: number }) => { error?: string; packId?: string };
+  deleteChannelPack: (packId: string) => void;
+  // V35 — Inbound channel content licensing
+  quoteChannelContentLicense: (args: { rivalStudioId: string; movieIds: string[]; years: number }) => { feeB: number; error?: string };
+  proposeChannelContentLicense: (args: { channelId: string; rivalStudioId: string; movieIds: string[]; askingFeeB: number; years: number }) => { error?: string; licenseId?: string; counterFeeB?: number; accepted?: boolean };
+  acceptChannelContentCounter: (licenseId: string) => { error?: string };
+  rejectChannelContentCounter: (licenseId: string) => void;
   quoteTVNetworkDeal: (args: { networkId: string; movieIds: string[]; years: number; exclusivity?: boolean }) => { feeB: number; error?: string };
 };
 
@@ -729,6 +740,50 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         const r = signCD(state, channelId);
         if (!r.error) { stateRef.current = r.state; setStateInner(r.state); persist(r.state); }
         return { error: r.error, costB: r.costB };
+      },
+      createTVSeries: (args) => {
+        const state = stateRef.current; if (!state) return { error: 'No game.' };
+        const r = createTVS(state, args);
+        if (!r.error) { stateRef.current = r.state; setStateInner(r.state); persist(r.state); }
+        return { error: r.error, seriesId: r.seriesId };
+      },
+      renewTVSeries: (seriesId, args) => {
+        const state = stateRef.current; if (!state) return { error: 'No game.' };
+        const r = renewTVS(state, seriesId, args);
+        if (!r.error) { stateRef.current = r.state; setStateInner(r.state); persist(r.state); }
+        return { error: r.error };
+      },
+      createChannelPack: (args) => {
+        const state = stateRef.current; if (!state) return { error: 'No game.' };
+        const r = createChP(state, args);
+        if (!r.error) { stateRef.current = r.state; setStateInner(r.state); persist(r.state); }
+        return { error: r.error, packId: r.packId };
+      },
+      deleteChannelPack: (packId) => {
+        const state = stateRef.current; if (!state) return;
+        const r = delChP(state, packId);
+        stateRef.current = r.state; setStateInner(r.state); persist(r.state);
+      },
+      quoteChannelContentLicense: (args) => {
+        const state = stateRef.current; if (!state) return { feeB: 0, error: 'No game.' };
+        return qCCL(state, args);
+      },
+      proposeChannelContentLicense: (args) => {
+        const state = stateRef.current; if (!state) return { error: 'No game.' };
+        const r = propCCL(state, args);
+        if (!r.error) { stateRef.current = r.state; setStateInner(r.state); persist(r.state); }
+        return { error: r.error, licenseId: r.licenseId, counterFeeB: r.counterFeeB, accepted: r.accepted };
+      },
+      acceptChannelContentCounter: (licenseId) => {
+        const state = stateRef.current; if (!state) return { error: 'No game.' };
+        const r = accCCL(state, licenseId);
+        if (!r.error) { stateRef.current = r.state; setStateInner(r.state); persist(r.state); }
+        return { error: r.error };
+      },
+      rejectChannelContentCounter: (licenseId) => {
+        const state = stateRef.current; if (!state) return;
+        const r = rejCCL(state, licenseId);
+        stateRef.current = r.state; setStateInner(r.state); persist(r.state);
       },
       quoteTVNetworkDeal: (args) => {
         const state = stateRef.current; if (!state) return { feeB: 0, error: 'No game.' };
