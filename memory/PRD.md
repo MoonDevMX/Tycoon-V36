@@ -14,10 +14,19 @@ Cloned & synced into `/app` on 2026-02-11.
 | 5,9 | Hybrid release: no service/tier/window selection | `app/create-movie.tsx` | Added full Hybrid panel with service picker, tier chips, release window (0 Day&Date, 4w, 8w, 12w, 16w). Submit passes `streamingTargetServiceId/TierIds/WindowWeeks` for hybrid |
 | 7 | Manual cinema calendar micromanagement | `app/cinemas.tsx` | Removed `Calendar` tab — movies auto-release based on production timeline; AI-driven `cinemaDeals` handle distribution. Schedule helpers retained inert for backwards compat |
 
-## Phase 2 — TV Features (PENDING NEXT ITERATION)
-- **#3** TV Series creation (Prequels/Spinoffs/Sequels/Direct-Streaming/Direct-TV/Hybrid; per-season aggregate; renew seasons; license)
-- **#6** TV Networks page — full simulation (regions NA/EU/LATAM/Asia/Oceania/Africa; Public/Cable/Premium tiers; channel packs; AI studio licensing; audience-split affecting streaming popularity)
-- **#8** TV Show release logic — same window mechanics as hybrid (0/4/8/12 weeks)
+## Phase 1b — Feedback Iteration (DONE)
+
+| Feedback | File | Fix |
+|----------|------|-----|
+| Catalog Pack modal still cropped — service picker hidden | `app/rivals.tsx` | Replaced anchored-bottom modal with **centered modal**, removed inner films `ScrollView` (was eating scroll gestures), now everything scrolls in the single outer ScrollView so the service chips at the top are visible. |
+| "Rival Studios" → "Studios" | `app/dashboard.tsx`, `app/rivals.tsx` | Renamed tile label and page TopBar title. |
+| "Offer to Rival Streamers" should mirror the External IP marketplace flow | `app/franchise/[id].tsx`, `app/movie/[id].tsx` | Both buttons now **redirect to `/external-ip`** with `tab=mine`, `listFranchiseId`/`listMovieId`, and `category=streaming` — re-using the existing listing/bid marketplace UX. Removed the custom open-market modal in franchise page. |
+| Cinemas — can't customize tickets, food, merch | `src/game/types.ts`, `src/game/sim.ts`, `src/game/state.tsx`, `app/cinemas.tsx` | Added `ticketPriceLevel` (value/standard/premium), `foodLevel` (none/basic/premium/gourmet), `merchLevel` (none/basic/premium) on `OwnedCinema`. New `setOwnedCinemaCustomization` action. Customization chips appear in the cog/edit cinema modal under **"TICKETS · FOOD · MERCH"** with per-level revenue multipliers and weekly opex (e.g. Gourmet food: ×1.22 revenue, +$0.32M/wk opex). Multipliers compose on top of existing IMAX/recliners/premium-concessions amenities. |
+
+## Phase 2 — Still Pending (TV Features)
+- **#3** TV Series creation in Movie Creator
+- **#6** TV Networks full system with regions / channel packs / audience split
+- **#8** TV release windows (0/4/8/12w)
 
 ## Architecture Notes
 - App is a **frontend-only Expo Router** game with state in `AsyncStorage` (via `src/game/state.tsx`)

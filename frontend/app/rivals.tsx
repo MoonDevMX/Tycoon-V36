@@ -81,7 +81,7 @@ export default function Rivals() {
 
   return (
     <SafeAreaView style={s.container} edges={['top', 'bottom']}>
-      <TopBar title={`Rival Studios · ${state.rivals.length}`} onBack={() => router.back()} onHome={() => router.replace('/dashboard')} />
+      <TopBar title={`Studios · ${state.rivals.length}`} onBack={() => router.back()} onHome={() => router.replace('/dashboard')} />
       <FlatList
         data={sortedRivals}
         keyExtractor={r => r.id}
@@ -353,7 +353,7 @@ export default function Rivals() {
                 <TextInput value={pickYears} onChangeText={(v) => setPickYears(v.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={2} style={s.inp} testID="pick-years-input" />
 
                 <Text style={[s.fieldLbl, { marginTop: 14 }]}>SELECT FILMS ({pickedMovieIds.length} picked)</Text>
-                <ScrollView style={{ maxHeight: 280, marginTop: 6 }}>
+                <View style={{ marginTop: 6 }}>
                   {eligible.length === 0 ? (
                     <Text style={s.modalSub}>No catalog films are at least 2 years old yet.</Text>
                   ) : eligible.map(m => {
@@ -373,7 +373,7 @@ export default function Rivals() {
                       </TouchableOpacity>
                     );
                   })}
-                </ScrollView>
+                </View>
 
                 {fair > 0 ? (
                   <View style={s.quoteBox}>
@@ -517,8 +517,8 @@ const s = StyleSheet.create({
   bulkTxt: { color: T.yellow, fontWeight: '900', fontSize: 12 },
   activeBulkRow: { backgroundColor: T.green + '22', padding: 6, borderRadius: 6, marginTop: 4, borderLeftWidth: 3, borderLeftColor: T.green },
   activeBulkTxt: { color: T.text, fontSize: 11, fontWeight: '700' },
-  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#4d5058', padding: 18, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 3, borderColor: T.border },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: 6 },
+  modalCard: { backgroundColor: '#4d5058', padding: 18, borderRadius: 18, borderWidth: 3, borderColor: T.border },
   modalTitle: { color: T.text, fontSize: 22, fontWeight: '900' },
   modalSub: { color: T.textDim, fontSize: 12, marginTop: 4 },
   fieldLbl: { color: T.yellow, marginTop: 14, fontWeight: '900', fontSize: 12, letterSpacing: 1 },

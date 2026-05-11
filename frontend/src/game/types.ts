@@ -331,6 +331,10 @@ export interface OwnedCinema {
   // V30 — Lifetime stats for P&L display
   lifetimeRevenueB?: number;
   lifetimeOpexB?: number;
+  // V35 — Pricing/concessions/merch customization (multiplicative on revenue, additive on opex)
+  ticketPriceLevel?: 'value' | 'standard' | 'premium';   // default 'standard'
+  foodLevel?: 'none' | 'basic' | 'premium' | 'gourmet';  // default 'basic'
+  merchLevel?: 'none' | 'basic' | 'premium';             // default 'none'
   // Currently playing player movie (auto-assigned at release if scheduled).
   currentMovieId?: string;
   currentRunWeeks?: number;

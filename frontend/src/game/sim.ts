@@ -3838,12 +3838,46 @@ export function toggleOwnedCinemaAmenity(
   return { state: { ...state, ownedCinemas, player, newsLog }, cost };
 }
 
+// V35 — Customization specs (pricing/food/merch)
+export const TICKET_PRICE_SPECS: Record<'value' | 'standard' | 'premium', { label: string; revenueMult: number; weeklyOpex: number }> = {
+  value:    { label: 'Value ($10)',    revenueMult: 0.80, weeklyOpex: 0.00 },
+  standard: { label: 'Standard ($15)', revenueMult: 1.00, weeklyOpex: 0.00 },
+  premium:  { label: 'Premium ($22)',  revenueMult: 1.25, weeklyOpex: 0.05 },
+};
+export const FOOD_SPECS: Record<'none' | 'basic' | 'premium' | 'gourmet', { label: string; revenueMult: number; weeklyOpex: number }> = {
+  none:    { label: 'No Concessions', revenueMult: 0.95, weeklyOpex: 0.00 },
+  basic:   { label: 'Basic Snacks',   revenueMult: 1.00, weeklyOpex: 0.05 },
+  premium: { label: 'Premium Food',   revenueMult: 1.10, weeklyOpex: 0.15 },
+  gourmet: { label: 'Gourmet Dining', revenueMult: 1.22, weeklyOpex: 0.32 },
+};
+export const MERCH_SPECS: Record<'none' | 'basic' | 'premium', { label: string; revenueMult: number; weeklyOpex: number }> = {
+  none:    { label: 'No Merch',       revenueMult: 1.00, weeklyOpex: 0.00 },
+  basic:   { label: 'Basic Merch',    revenueMult: 1.05, weeklyOpex: 0.05 },
+  premium: { label: 'Premium Merch',  revenueMult: 1.12, weeklyOpex: 0.12 },
+};
+
+export function setOwnedCinemaCustomization(state: GameState, cinemaId: string, args: { ticketPriceLevel?: 'value' | 'standard' | 'premium'; foodLevel?: 'none' | 'basic' | 'premium' | 'gourmet'; merchLevel?: 'none' | 'basic' | 'premium' }): { state: GameState; error?: string } {
+  const c = (state.ownedCinemas || []).find(cc => cc.id === cinemaId);
+  if (!c) return { state, error: 'Cinema not found.' };
+  const ownedCinemas = (state.ownedCinemas || []).map(cc => cc.id === cinemaId ? {
+    ...cc,
+    ticketPriceLevel: args.ticketPriceLevel ?? cc.ticketPriceLevel,
+    foodLevel: args.foodLevel ?? cc.foodLevel,
+    merchLevel: args.merchLevel ?? cc.merchLevel,
+  } : cc);
+  return { state: { ...state, ownedCinemas } };
+}
+
 // Cumulative amenity multiplier on a cinema's revenue.
 function amenityRevenueMult(c: OwnedCinema): number {
   let m = 1.0;
   if (c.amenities?.imax) m *= AMENITY_SPECS.imax.revenueMult;
   if (c.amenities?.recliners) m *= AMENITY_SPECS.recliners.revenueMult;
   if (c.amenities?.premiumConcessions) m *= AMENITY_SPECS.premiumConcessions.revenueMult;
+  // V35 — apply customization mults
+  m *= TICKET_PRICE_SPECS[c.ticketPriceLevel || 'standard'].revenueMult;
+  m *= FOOD_SPECS[c.foodLevel || 'basic'].revenueMult;
+  m *= MERCH_SPECS[c.merchLevel || 'none'].revenueMult;
   return m;
 }
 function amenityWeeklyOpex(c: OwnedCinema): number {
@@ -3851,6 +3885,10 @@ function amenityWeeklyOpex(c: OwnedCinema): number {
   if (c.amenities?.imax) o += AMENITY_SPECS.imax.weeklyOpex;
   if (c.amenities?.recliners) o += AMENITY_SPECS.recliners.weeklyOpex;
   if (c.amenities?.premiumConcessions) o += AMENITY_SPECS.premiumConcessions.weeklyOpex;
+  // V35 — customization opex
+  o += TICKET_PRICE_SPECS[c.ticketPriceLevel || 'standard'].weeklyOpex;
+  o += FOOD_SPECS[c.foodLevel || 'basic'].weeklyOpex;
+  o += MERCH_SPECS[c.merchLevel || 'none'].weeklyOpex;
   return o;
 }
 

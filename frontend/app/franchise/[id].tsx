@@ -137,17 +137,13 @@ export default function FranchiseDetail() {
               <TouchableOpacity
                 style={[s.actionBtn, { backgroundColor: T.magenta }]}
                 onPress={() => {
-                  const rivalSvcs = (state.streamingServices || []).filter(sv => sv.studioId !== state.player.id);
-                  if (rivalSvcs.length === 0) { uiAlert('No rival services', 'There are no rival streaming services to license to.'); return; }
-                  setOfferRivalYears('5');
-                  const fair = quoteFranchiseBulkValueB(franchise.id, 5);
-                  setOfferRivalPrice(fair.toFixed(2));
-                  setOfferRivalOpen(true);
+                  // V35 — Use the External IP marketplace flow for streaming-series licensing of this franchise
+                  router.push({ pathname: '/external-ip', params: { tab: 'mine', listFranchiseId: franchise.id, category: 'streaming' } });
                 }}
                 testID="franchise-offer-rivals-btn"
               >
                 <MaterialCommunityIcons name="bullhorn" size={18} color={T.cardDark} />
-                <Text style={s.actionTxt}>Offer to Rival Streamers (Open Market)</Text>
+                <Text style={s.actionTxt}>License to Other Streamers (Marketplace)</Text>
               </TouchableOpacity>
             </View>
           </>

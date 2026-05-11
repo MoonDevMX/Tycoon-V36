@@ -185,7 +185,7 @@ export default function Dashboard() {
             testID="streaming-btn"
           />
           <GreyButton
-            label="Rival Studios"
+            label="Studios"
             sublabel={`${state.rivals.length} studios industry-wide`}
             onPress={() => router.push('/rivals')}
             style={{ flex: 1 }}

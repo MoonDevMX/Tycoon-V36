@@ -22,7 +22,7 @@ export default function CinemasScreen() {
     bulkSignCinemaDeals,
     scheduleMovieInCinemas, unscheduleMovieFromCinemas,
     buildOwnedCinemas, scheduleMoviesInOwnedCinemas, unscheduleOwnedCinemaRun, demolishOwnedCinema,
-    renameOwnedCinema, toggleOwnedCinemaAmenity,
+    renameOwnedCinema, toggleOwnedCinemaAmenity, setOwnedCinemaCustomization,
     quoteCinemaSupplierDeal, signCinemaSupplierDeal, cancelCinemaSupplierDeal,
   } = useGame();
   const [tab, setTab] = useState<Tab>('deals');
@@ -817,6 +817,51 @@ export default function CinemasScreen() {
                     </TouchableOpacity>
                   </View>
 
+                  <Text style={s.fieldLbl}>TICKETS · FOOD · MERCH</Text>
+                  <Text style={s.modalHint}>Tune pricing & service levels. Higher tiers add weekly opex but boost revenue.</Text>
+                  <Text style={s.subFieldLbl}>Ticket Price</Text>
+                  <View style={s.custChipRow}>
+                    {(['value', 'standard', 'premium'] as const).map(lv => {
+                      const active = (c.ticketPriceLevel || 'standard') === lv;
+                      const labels: Record<typeof lv, string> = { value: 'Value $10', standard: 'Standard $15', premium: 'Premium $22' };
+                      return (
+                        <TouchableOpacity key={lv} style={[s.custChip, active && { backgroundColor: T.cyan, borderColor: T.cyan }]}
+                          onPress={() => { setOwnedCinemaCustomization(editCinemaId, { ticketPriceLevel: lv }); }}
+                          testID={`ticket-${lv}`}>
+                          <Text style={[s.custChipTxt, active && { color: T.cardDark }]}>{labels[lv]}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={s.subFieldLbl}>Food / Concessions</Text>
+                  <View style={s.custChipRow}>
+                    {(['none', 'basic', 'premium', 'gourmet'] as const).map(lv => {
+                      const active = (c.foodLevel || 'basic') === lv;
+                      const labels: Record<typeof lv, string> = { none: 'None', basic: 'Basic', premium: 'Premium', gourmet: 'Gourmet' };
+                      return (
+                        <TouchableOpacity key={lv} style={[s.custChip, active && { backgroundColor: T.yellow, borderColor: T.yellow }]}
+                          onPress={() => { setOwnedCinemaCustomization(editCinemaId, { foodLevel: lv }); }}
+                          testID={`food-${lv}`}>
+                          <Text style={[s.custChipTxt, active && { color: T.cardDark }]}>{labels[lv]}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={s.subFieldLbl}>Merchandising</Text>
+                  <View style={s.custChipRow}>
+                    {(['none', 'basic', 'premium'] as const).map(lv => {
+                      const active = (c.merchLevel || 'none') === lv;
+                      const labels: Record<typeof lv, string> = { none: 'No Merch', basic: 'Basic', premium: 'Premium' };
+                      return (
+                        <TouchableOpacity key={lv} style={[s.custChip, active && { backgroundColor: T.magenta, borderColor: T.magenta }]}
+                          onPress={() => { setOwnedCinemaCustomization(editCinemaId, { merchLevel: lv }); }}
+                          testID={`merch-${lv}`}>
+                          <Text style={[s.custChipTxt, active && { color: T.cardDark }]}>{labels[lv]}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
                   <Text style={s.fieldLbl}>PREMIUM AMENITIES</Text>
                   <Text style={s.modalHint}>Each amenity adds weekly opex but boosts ticket revenue. Removing refunds 30%.</Text>
                   {(['imax', 'recliners', 'premiumConcessions'] as const).map(akey => {
@@ -1380,6 +1425,10 @@ const s = StyleSheet.create({
   yearTxt: { color: T.text, fontWeight: '900' },
   inp: { backgroundColor: T.cardDark, color: T.text, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, borderWidth: 2, borderColor: T.border, marginTop: 6, fontSize: 16, fontWeight: '800' },
   modalHint: { color: T.textDim, fontSize: 11, marginTop: 6, fontStyle: 'italic' },
+  subFieldLbl: { color: T.text, fontSize: 12, fontWeight: '800', marginTop: 10, marginBottom: 4 },
+  custChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  custChip: { backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1.5, borderColor: T.border },
+  custChipTxt: { color: T.text, fontWeight: '800', fontSize: 11 },
   statusBox: { padding: 10, borderRadius: 8, marginTop: 10, borderWidth: 2 },
   statusTxt: { fontWeight: '900', fontSize: 13, textAlign: 'center' },
   counterBox: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginTop: 10, borderWidth: 2, borderColor: T.yellow },

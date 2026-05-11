@@ -185,38 +185,15 @@ export default function MovieDetail() {
                   <Text style={[s.actTxt, { color: T.yellow }]}>License IP (Spin-offs)</Text>
                 </TouchableOpacity>
               ) : null}
-              {/* V35 — Open Market: broadcast this player movie to ALL rival streamers (3-year catalog license) */}
+              {/* V35 — Marketplace: license this player movie to other streamers (uses External IP marketplace flow) */}
               {isOwn && m.status === 'released' ? (
                 <TouchableOpacity
                   style={[s.actBtn, { borderColor: T.magenta }]}
-                  onPress={() => {
-                    const rivalSvcs = (state.streamingServices || []).filter(sv => sv.studioId !== state.player.id);
-                    if (rivalSvcs.length === 0) { uiAlert('No rivals', 'No rival streaming services available.'); return; }
-                    const fair = quoteBulkCatalogValue([m.id], 3);
-                    const ask = +(fair * 1.1).toFixed(3);
-                    const seenOwners = new Set<string>();
-                    let sent = 0;
-                    for (const sv of rivalSvcs) {
-                      if (seenOwners.has(sv.studioId)) continue;
-                      seenOwners.add(sv.studioId);
-                      const r = proposeBulkCatalogLicense({
-                        // @ts-ignore — open-market: player as seller (extends sim signature)
-                        fromRivalStudioId: state.player.id,
-                        toRivalStudioId: sv.studioId,
-                        movieIds: [m.id],
-                        priceB: ask,
-                        years: 3,
-                        serviceId: sv.id,
-                        dealKind: 'catalog',
-                      });
-                      if (!r.error) sent += 1;
-                    }
-                    uiAlert('Open market sent ✓', `Broadcast license offer for ${m.title} to ${sent} rival streamer${sent !== 1 ? 's' : ''}. Track responses in Deals & Offers.`);
-                  }}
+                  onPress={() => router.push({ pathname: '/external-ip', params: { tab: 'mine', listMovieId: m.id, category: 'streaming' } })}
                   testID="movie-act-open-market"
                 >
                   <MaterialCommunityIcons name="bullhorn" size={18} color={T.magenta} />
-                  <Text style={[s.actTxt, { color: T.magenta }]}>Offer to Rival Streamers (Open Market)</Text>
+                  <Text style={[s.actTxt, { color: T.magenta }]}>License to Other Streamers (Marketplace)</Text>
                 </TouchableOpacity>
               ) : null}
               {/* License this single movie for streaming (rival-owned, released) — same negotiation flow as bulk catalog */}
