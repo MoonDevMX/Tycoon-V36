@@ -455,7 +455,7 @@ export default function CreateMovie() {
                               style={[s.miniBtn, active && { backgroundColor: T.magenta }]}
                               onPress={() => setDraft({ streamingWindowWeeks: w })}
                               testID={`hybrid-window-${w}`}>
-                              <Text style={[s.miniBtnT, active && { color: T.cardDark }]}>{w === 0 ? 'Day & Date' : `${w}w`}</Text>
+                              <Text style={[s.miniBtnT, active && { color: T.cardDark }]}>{w === 0 ? '0w (Day & Date)' : `${w}w`}</Text>
                             </TouchableOpacity>
                           );
                         })}

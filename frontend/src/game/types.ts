@@ -294,6 +294,40 @@ export interface GameState {
   channelPacks?: ChannelPack[];
   // V35 — Inbound channel licensing (player buys rival movies to programme)
   channelContentLicenses?: ChannelContentLicense[];
+  // V36 — Cable Providers (recurring carriage fee revenue → player networks)
+  cableProviders?: CableProvider[];
+  cableCarriageDeals?: CableCarriageDeal[];
+}
+
+// V36 — Cable Providers: aggregators that pay player TV Networks a recurring carriage fee
+// per subscriber per month. Region-grouped, similar to cinema chains for movies.
+export interface CableProvider {
+  id: string;
+  name: string;
+  region: TVNetworkRegion;
+  subscribers: number;          // total subscribers (millions)
+  reputation: number;           // 0–100 — drives fee leverage
+  // Player-friendliness multiplier on negotiated fees (e.g., budget 0.7, premium 1.3)
+  tier: 'budget' | 'standard' | 'premium';
+}
+
+// A recurring carriage deal between a player-owned channel and a cable provider.
+// Revenue: feePerSubPerMonthUSD × providerSubscribers (M) → ticked weekly.
+export interface CableCarriageDeal {
+  id: string;
+  providerId: string;
+  channelId: string;            // player-owned channel
+  feePerSubPerMonthUSD: number; // negotiated carriage fee
+  signedWeek: number;
+  signedYear: number;
+  expiresWeek: number;
+  expiresYear: number;
+  years: number;
+  status: 'pending' | 'active' | 'expired' | 'rejected';
+  // Once-off signing bonus the player paid (or received, if negative would be reversed)
+  signingBonusM: number;
+  // Lifetime totals (for UI)
+  lifetimeRevenueB: number;
 }
 
 // V35 — Channel Pack: bundle 2+ owned channels for discounted price → subscriber boost
@@ -624,6 +658,7 @@ export type TVNetworkRegion = 'North America' | 'Europe' | 'Latin America' | 'As
 export interface TVNetwork {
   id: string;
   name: string;
+  displayName?: string;      // V36 — user-renamed (overrides name in UI)
   region: TVNetworkRegion;
   kind: TVChannelKind;       // public, cable, premium
   subscribers: number;       // approx subscribers (millions)
@@ -633,7 +668,10 @@ export interface TVNetwork {
   // V35 — player-owned channel operations
   monthlyFeeUSD?: number;            // subscription fee (per sub/month) — only for owned channels
   programmingMovieIds?: string[];    // player movies/IPs being broadcast on this channel
+  programmingTVSeriesIds?: string[]; // V36 — TV series being broadcast on this channel
   cableDistributionDeals?: number;   // 0..4 cable operator distribution boosts (+15% subs each)
+  // V36 — Soft-delete: when true, channel is decommissioned; revenue stops; can be permanently purged.
+  closed?: boolean;
 }
 
 // A deal between a studio/movie owner and a TV network for licensed content.
@@ -653,6 +691,8 @@ export interface TVNetworkDeal {
 
 // V35 — TV Series (per-season aggregate). Stub for now; full system in next iteration.
 export type TVReleaseStrategy = 'tv' | 'streaming' | 'hybrid';
+// V36 — When hybrid, which side premieres first?
+export type HybridPriority = 'tv_first' | 'streaming_first';
 export interface TVSeries {
   id: string;
   title: string;
@@ -663,6 +703,8 @@ export interface TVSeries {
   releaseYear: number;
   releaseWeek: number;
   releaseStrategy: TVReleaseStrategy;
+  // V36 — Hybrid priority: which side launches first
+  hybridPriority?: HybridPriority;
   // streaming target (for 'streaming' or 'hybrid')
   streamingTargetServiceId?: string;
   streamingTargetTierIds?: string[];
@@ -673,5 +715,10 @@ export interface TVSeries {
   // Production tracking (current season being produced)
   productionSeason?: number;       // 1-based; undefined once fully released
   productionWeeksLeft?: number;    // weeks until current season releases
+  productionTotalWeeks?: number;   // V36 — total production weeks for current season (drives progress bar)
+  // V36 — Cast & Crew (subset of CastRole/DealType used in movies for parity)
+  writerId?: string;
+  directorId?: string;
+  cast?: { talentId: string; role: 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress'; salary: number }[];
 }
 

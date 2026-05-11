@@ -99,6 +99,18 @@ export default function Dashboard() {
             testID="create-movie-btn"
           />
           <GreyButton
+            label="Create New TV Series"
+            sublabel={(() => {
+              const sr = (state.tvSeries || []).filter(s => s.studioId === player.id);
+              const inProd = sr.filter(s => s.productionWeeksLeft !== undefined).length;
+              return `${sr.length} series · ${inProd} in production`;
+            })()}
+            onPress={() => router.push('/create-series' as any)}
+            icon="television-play"
+            iconColor={T.magenta}
+            testID="series-maker-btn"
+          />
+          <GreyButton
             label="Current Movies"
             sublabel="Now playing · Coming soon · On hold"
             onPress={() => router.push('/current-movies')}
@@ -266,7 +278,7 @@ export default function Dashboard() {
         </View>
         <View style={{ flexDirection: 'row', paddingHorizontal: 12, marginTop: 8, gap: 8 }}>
           <GreyButton
-            label="TV Series"
+            label="My TV Series"
             sublabel={(() => {
               const sr = (state.tvSeries || []).filter(s => s.studioId === player.id);
               const inProd = sr.filter(s => s.productionWeeksLeft !== undefined).length;

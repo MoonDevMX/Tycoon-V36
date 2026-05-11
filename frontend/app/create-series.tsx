@@ -7,7 +7,8 @@ import { TV_NETWORKS_SEED } from '../src/game/data';
 import { T } from '../src/ui/theme';
 import { TopBar } from '../src/ui/components';
 import { uiAlert } from '../src/ui/ui-alert';
-import type { TVChannelKind, TVReleaseStrategy } from '../src/game/types';
+import { talentAvailability } from '../src/game/sim';
+import type { TVChannelKind, TVReleaseStrategy, HybridPriority } from '../src/game/types';
 
 const BRAND_OPTIONS: { k: 'original' | 'sequel' | 'prequel' | 'spinoff'; label: string; icon: string }[] = [
   { k: 'original', label: 'Original', icon: 'star-shooting' },
@@ -34,7 +35,13 @@ export default function CreateSeriesScreen() {
   const [streamSvcId, setStreamSvcId] = useState<string | null>(null);
   const [streamTiers, setStreamTiers] = useState<string[]>([]);
   const [hybridWindow, setHybridWindow] = useState(4);
+  const [hybridPriority, setHybridPriority] = useState<HybridPriority>('tv_first');
   const [networkId, setNetworkId] = useState<string | null>(null);
+  // V36 — Cast & Crew
+  const [writerId, setWriterId] = useState<string | null>(null);
+  const [directorId, setDirectorId] = useState<string | null>(null);
+  const [castIds, setCastIds] = useState<{ talentId: string; role: 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress' }[]>([]);
+  const [showTalentPicker, setShowTalentPicker] = useState<null | 'writer' | 'director' | 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress'>(null);
 
   if (!state) return null;
   const playerFranchises = state.franchises.filter(f => f.studioId === state.player.id);
@@ -42,10 +49,32 @@ export default function CreateSeriesScreen() {
   const allNetworks = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED;
   const targetSvc = playerSvcs.find(sv => sv.id === streamSvcId);
 
+  // V36 — Available talents filter (must own them or have no contract, and be available)
+  const availableTalents = (kind: 'writer' | 'director' | 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress') => {
+    const wanted = kind === 'writer' ? 'writer' : kind === 'director' ? 'director' : kind.endsWith('actress') ? 'actress' : 'actor';
+    return state.talents.filter(t => {
+      if (t.role !== wanted) return false;
+      if (t.retired) return false;
+      const av = talentAvailability(t, state.week, state.year);
+      if (!av.available) return false;
+      // Already picked elsewhere on this form?
+      if (writerId === t.id || directorId === t.id) return false;
+      if (castIds.some(c => c.talentId === t.id)) return false;
+      return true;
+    }).sort((a, b) => (b.fame + b.skill) - (a.fame + a.skill));
+  };
+
   const seasonsNum = parseInt(seasons, 10) || 0;
   const episodesNum = parseInt(episodes, 10) || 0;
   const budgetNum = parseFloat(budgetM) || 0;
   const totalCostB = (budgetNum * seasonsNum) / 1000;
+  const castSalaryM = castIds.reduce((sum, c) => {
+    const t = state.talents.find(tt => tt.id === c.talentId);
+    return sum + (t ? t.salary * 0.6 : 0);
+  }, 0);
+
+  const pickedWriter = state.talents.find(t => t.id === writerId);
+  const pickedDirector = state.talents.find(t => t.id === directorId);
 
   const submit = () => {
     if (!title.trim()) { uiAlert('Title required', 'Pick a title for your series.'); return; }
@@ -67,7 +96,11 @@ export default function CreateSeriesScreen() {
       streamingTargetServiceId: (strategy === 'streaming' || strategy === 'hybrid') ? streamSvcId || undefined : undefined,
       streamingTargetTierIds: (strategy === 'streaming' || strategy === 'hybrid') ? streamTiers : undefined,
       streamingWindowWeeks: strategy === 'hybrid' ? hybridWindow : undefined,
+      hybridPriority: strategy === 'hybrid' ? hybridPriority : undefined,
       tvNetworkId: (strategy === 'tv' || strategy === 'hybrid') ? networkId || undefined : undefined,
+      writerId: writerId || undefined,
+      directorId: directorId || undefined,
+      cast: castIds.length > 0 ? castIds : undefined,
     });
     if (r.error) { uiAlert('Cannot greenlight', r.error); return; }
     uiAlert('Series greenlit ✓', `${title} is now in production. ${seasonsNum} season${seasonsNum !== 1 ? 's' : ''} committed.`);
@@ -194,21 +227,91 @@ export default function CreateSeriesScreen() {
 
         {strategy === 'hybrid' && (
           <View style={s.subPanel}>
-            <Text style={s.subLbl}>HYBRID RELEASE WINDOW (weeks)</Text>
+            <Text style={s.subLbl}>HYBRID PRIORITY (which launches first?)</Text>
+            <View style={s.rowWrap}>
+              {([
+                { k: 'tv_first' as const, label: 'TV First', icon: 'television-classic', desc: 'TV premiere first, streaming joins later.' },
+                { k: 'streaming_first' as const, label: 'Streaming First', icon: 'play-circle', desc: 'Streaming drop first, TV airs after.' },
+              ]).map(p => (
+                <TouchableOpacity key={p.k} style={[s.stratCard, hybridPriority === p.k && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => setHybridPriority(p.k)} testID={`series-priority-${p.k}`}>
+                  <MaterialCommunityIcons name={p.icon as any} size={18} color={hybridPriority === p.k ? T.cardDark : T.text} />
+                  <Text style={[s.stratLabel, hybridPriority === p.k && { color: T.cardDark }]}>{p.label}</Text>
+                  <Text style={[s.stratDesc, hybridPriority === p.k && { color: T.cardDark }]}>{p.desc}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={s.subLbl}>HYBRID RELEASE WINDOW (weeks between launches)</Text>
             <View style={s.rowWrap}>
               {[0, 4, 8, 12].map(w => (
                 <TouchableOpacity key={w} style={[s.chip, hybridWindow === w && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setHybridWindow(w)} testID={`series-win-${w}`}>
-                  <Text style={[s.chipTxt, hybridWindow === w && { color: T.cardDark }]}>{w === 0 ? 'Day & Date' : `${w}w`}</Text>
+                  <Text style={[s.chipTxt, hybridWindow === w && { color: T.cardDark }]}>{w === 0 ? '0w (Day & Date)' : `${w}w`}</Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
         )}
 
+        {/* V36 — Cast & Crew (optional, but boosts series score) */}
+        <Text style={s.lbl}>CAST & CREW (optional — boosts series score)</Text>
+        <View style={s.crewBox}>
+          {/* Writer */}
+          <TouchableOpacity style={s.crewRow} onPress={() => setShowTalentPicker('writer')} testID="pick-writer">
+            <MaterialCommunityIcons name="pen" size={16} color={T.cyan} />
+            <View style={{ flex: 1, marginLeft: 8 }}>
+              <Text style={s.crewLbl}>WRITER</Text>
+              <Text style={s.crewName}>{pickedWriter ? `${pickedWriter.name} · ★${pickedWriter.fame}` : 'Tap to choose a writer'}</Text>
+            </View>
+            {pickedWriter ? <TouchableOpacity onPress={() => setWriterId(null)}><MaterialCommunityIcons name="close-circle" size={18} color={T.red} /></TouchableOpacity> : null}
+          </TouchableOpacity>
+
+          {/* Director */}
+          <TouchableOpacity style={s.crewRow} onPress={() => setShowTalentPicker('director')} testID="pick-director">
+            <MaterialCommunityIcons name="movie-open" size={16} color={T.magenta} />
+            <View style={{ flex: 1, marginLeft: 8 }}>
+              <Text style={s.crewLbl}>DIRECTOR</Text>
+              <Text style={s.crewName}>{pickedDirector ? `${pickedDirector.name} · ★${pickedDirector.fame}` : 'Tap to choose a director'}</Text>
+            </View>
+            {pickedDirector ? <TouchableOpacity onPress={() => setDirectorId(null)}><MaterialCommunityIcons name="close-circle" size={18} color={T.red} /></TouchableOpacity> : null}
+          </TouchableOpacity>
+
+          {/* Cast list */}
+          {castIds.map((c, idx) => {
+            const t = state.talents.find(tt => tt.id === c.talentId);
+            if (!t) return null;
+            const lbl = c.role.startsWith('lead') ? 'LEAD' : 'SUPPORT';
+            const genderLbl = c.role.endsWith('actress') ? 'Actress' : 'Actor';
+            return (
+              <View key={`${c.talentId}-${idx}`} style={s.crewRow}>
+                <MaterialCommunityIcons name="account" size={16} color={T.yellow} />
+                <View style={{ flex: 1, marginLeft: 8 }}>
+                  <Text style={s.crewLbl}>{lbl} · {genderLbl}</Text>
+                  <Text style={s.crewName}>{t.name} · ★{t.fame} · ${(t.salary * 0.6).toFixed(1)}M</Text>
+                </View>
+                <TouchableOpacity onPress={() => setCastIds(prev => prev.filter((_, i) => i !== idx))}><MaterialCommunityIcons name="close-circle" size={18} color={T.red} /></TouchableOpacity>
+              </View>
+            );
+          })}
+
+          <View style={s.rowWrap}>
+            {([
+              { k: 'lead_actor', label: '+ Lead Actor', icon: 'account-plus' },
+              { k: 'lead_actress', label: '+ Lead Actress', icon: 'account-plus' },
+              { k: 'support_actor', label: '+ Support Actor', icon: 'account-multiple-plus' },
+              { k: 'support_actress', label: '+ Support Actress', icon: 'account-multiple-plus' },
+            ] as const).map(r => (
+              <TouchableOpacity key={r.k} style={s.chip} onPress={() => setShowTalentPicker(r.k)} testID={`add-${r.k}`}>
+                <MaterialCommunityIcons name={r.icon as any} size={12} color={T.text} />
+                <Text style={[s.chipTxt, { marginLeft: 4 }]}>{r.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         <View style={s.quoteBox}>
           <Text style={s.quoteLbl}>TOTAL BUDGET COMMITMENT</Text>
           <Text style={s.quoteVal}>${totalCostB.toFixed(2)}B</Text>
-          <Text style={s.quoteSub}>{seasonsNum} × ${budgetNum.toFixed(0)}M · You have ${state.player.cash.toFixed(2)}B cash · {episodesNum} episodes/season</Text>
+          <Text style={s.quoteSub}>{seasonsNum} × ${budgetNum.toFixed(0)}M · You have ${state.player.cash.toFixed(2)}B cash · {episodesNum} episodes/season{castSalaryM > 0 ? ` · cast adds ~$${castSalaryM.toFixed(1)}M/season` : ''}</Text>
         </View>
 
         <TouchableOpacity style={[s.submit, totalCostB > state.player.cash && { opacity: 0.5 }]} onPress={submit} disabled={totalCostB > state.player.cash} testID="series-submit">
@@ -216,6 +319,36 @@ export default function CreateSeriesScreen() {
           <Text style={s.submitTxt}>GREENLIGHT SERIES</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Talent picker overlay */}
+      {showTalentPicker ? (
+        <View style={s.pickerOverlay}>
+          <View style={s.pickerCard}>
+            <View style={s.pickerHeader}>
+              <Text style={s.pickerTitle}>Pick {showTalentPicker.replace('_', ' ').toUpperCase()}</Text>
+              <TouchableOpacity onPress={() => setShowTalentPicker(null)}><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 420 }}>
+              {availableTalents(showTalentPicker).length === 0 ? (
+                <Text style={s.hint}>No available talent of this type. Try the Talent Database to hire more.</Text>
+              ) : availableTalents(showTalentPicker).map(t => (
+                <TouchableOpacity key={t.id} style={s.talentRow} onPress={() => {
+                  if (showTalentPicker === 'writer') setWriterId(t.id);
+                  else if (showTalentPicker === 'director') setDirectorId(t.id);
+                  else setCastIds(prev => [...prev, { talentId: t.id, role: showTalentPicker as any }]);
+                  setShowTalentPicker(null);
+                }} testID={`talent-pick-${t.id}`}>
+                  <View style={[s.avatarDot, { backgroundColor: t.avatarColor }]} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={s.talentName}>{t.name}</Text>
+                    <Text style={s.talentSub}>★{t.fame} · Skill {t.skill}/100 · ${t.salary.toFixed(1)}M base{showTalentPicker !== 'writer' && showTalentPicker !== 'director' ? ` (TV ~$${(t.salary * 0.6).toFixed(1)}M)` : ''}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -238,4 +371,17 @@ const s = StyleSheet.create({
   quoteSub: { color: T.textDim, fontSize: 11, marginTop: 4 },
   submit: { marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.yellow, paddingVertical: 14, borderRadius: 10 },
   submitTxt: { color: T.cardDark, fontWeight: '900', fontSize: 14 },
+  // V36 — cast/crew styles
+  crewBox: { backgroundColor: T.cardDark, padding: 10, borderRadius: 8, marginTop: 6, borderWidth: 1, borderColor: T.border, gap: 8 },
+  crewRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.card, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: T.border },
+  crewLbl: { color: T.textDim, fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
+  crewName: { color: T.text, fontSize: 12, fontWeight: '800', marginTop: 2 },
+  pickerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 16 },
+  pickerCard: { width: '100%', maxWidth: 420, backgroundColor: T.cardDark, borderRadius: 12, padding: 12, borderWidth: 2, borderColor: T.border },
+  pickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: T.border, marginBottom: 8 },
+  pickerTitle: { color: T.text, fontSize: 14, fontWeight: '900' },
+  talentRow: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: T.border, marginBottom: 6, backgroundColor: T.card },
+  avatarDot: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: T.border },
+  talentName: { color: T.text, fontWeight: '900', fontSize: 13 },
+  talentSub: { color: T.textDim, fontSize: 11, marginTop: 2 },
 });

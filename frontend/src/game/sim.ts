@@ -1,5 +1,5 @@
-import { GameState, Movie, Studio, Talent, Franchise, AudienceSegment, ColorTrait, DealType, Role, StreamingService, ReleaseStrategy, Genre, LicenseOffer, Festival, FestivalLot, CinemaDeal, CinemaRegion, FranchiseOffer, FranchiseOfferKind, BulkCatalogOffer, CinemaSupplierDeal, TVNetwork, TVNetworkDeal, TVChannelKind, TVNetworkRegion, TVSeries, TVReleaseStrategy, ChannelPack, ChannelContentLicense } from './types';
-import { GENRE_ICON, RIVAL_NAMES, STUDIO_LOGOS, arcGenreFit, computeChemistryBonus, contractTerms, dealTerms, generateReviews, genFranchiseName, genPlot, genTalent, genTitleSubtitle, holidayFor, pick, randInt, uid, GENRES, WEEKS_PER_YEAR, COLORS, relKey, nudgeRelInPlace, defaultTiers, genServiceName, recomputeStreamingSubs, effectiveSkillFor, aiBudgetForRating, licenseDesirability, licenseOfferDialog, FESTIVAL_TEMPLATES, CINEMA_CHAINS, cinemaDealRange, cinemaStudioShareForWeek, seedExternalLicensors, quoteIPLicenseFee, ipBoostsForMovie, TV_NETWORKS_SEED } from './data';
+import { GameState, Movie, Studio, Talent, Franchise, AudienceSegment, ColorTrait, DealType, Role, StreamingService, ReleaseStrategy, Genre, LicenseOffer, Festival, FestivalLot, CinemaDeal, CinemaRegion, FranchiseOffer, FranchiseOfferKind, BulkCatalogOffer, CinemaSupplierDeal, TVNetwork, TVNetworkDeal, TVChannelKind, TVNetworkRegion, TVSeries, TVReleaseStrategy, ChannelPack, ChannelContentLicense, CableProvider, CableCarriageDeal } from './types';
+import { GENRE_ICON, RIVAL_NAMES, STUDIO_LOGOS, arcGenreFit, computeChemistryBonus, contractTerms, dealTerms, generateReviews, genFranchiseName, genPlot, genTalent, genTitleSubtitle, holidayFor, pick, randInt, uid, GENRES, WEEKS_PER_YEAR, COLORS, relKey, nudgeRelInPlace, defaultTiers, genServiceName, recomputeStreamingSubs, effectiveSkillFor, aiBudgetForRating, licenseDesirability, licenseOfferDialog, FESTIVAL_TEMPLATES, CINEMA_CHAINS, cinemaDealRange, cinemaStudioShareForWeek, seedExternalLicensors, quoteIPLicenseFee, ipBoostsForMovie, TV_NETWORKS_SEED, CABLE_PROVIDERS_SEED, cableCarriageFeeRange } from './data';
 import { computeMarketingEfficiency, MARKETING_CHANNELS, ageWeightsForSegment } from './marketing';
 
 export const POST_PRODUCTION_COOLDOWN_WEEKS = 3;
@@ -2968,6 +2968,8 @@ export function tickWeek(state: GameState): GameState {
   s = tickTVSeries(s);
   // V35 — Channel pack subscriber dynamics & revenue
   s = tickChannelPacks(s);
+  // V36 — Cable Provider recurring carriage revenue
+  s = tickCableCarriage(s);
   // V30 — Cinema Manager: every 4 weeks, scan for new deals to propose
   if (s.week % 4 === 0 && (s.cinemaProposals || []).length < 6) {
     s = generateCinemaProposals(s).state;
@@ -4254,9 +4256,9 @@ export function tickTVNetworks(state: GameState): GameState {
 // V35 — TV SERIES, CHANNEL PACKS, INBOUND CHANNEL LICENSING
 // =====================================================================
 
-// Production duration scales with episode count: ~0.5 weeks per episode + base setup.
+// Production duration scales with episode count: ~1.5 weeks per episode + base setup (V35 — 3× longer per user feedback).
 function seasonProductionWeeks(episodes: number): number {
-  return Math.max(6, Math.round(4 + episodes * 0.5));
+  return Math.max(18, Math.round(12 + episodes * 1.5));
 }
 
 export function createTVSeries(state: GameState, args: {
@@ -4271,6 +4273,12 @@ export function createTVSeries(state: GameState, args: {
   streamingTargetTierIds?: string[];
   streamingWindowWeeks?: number;
   tvNetworkId?: string;
+  // V36 — Hybrid priority (TV-first vs Streaming-first)
+  hybridPriority?: 'tv_first' | 'streaming_first';
+  // V36 — Optional cast/crew
+  writerId?: string;
+  directorId?: string;
+  cast?: { talentId: string; role: 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress' }[];
 }): { state: GameState; error?: string; seriesId?: string } {
   if (!args.title.trim()) return { state, error: 'Title required.' };
   if (args.seasons < 1 || args.seasons > 5) return { state, error: 'Seasons must be 1–5.' };
@@ -4282,12 +4290,32 @@ export function createTVSeries(state: GameState, args: {
   const totalBudgetB = (args.budgetMPerSeason * args.seasons) / 1000;
   if (state.player.cash < totalBudgetB) return { state, error: `Need $${totalBudgetB.toFixed(2)}B cash for ${args.seasons} season${args.seasons !== 1 ? 's' : ''}.` };
 
+  // V36 — Validate cast/crew availability (writer, director, cast)
+  const involvedIds = [args.writerId, args.directorId, ...(args.cast || []).map(c => c.talentId)].filter(Boolean) as string[];
+  for (const tid of involvedIds) {
+    const tt = state.talents.find(x => x.id === tid);
+    if (!tt) return { state, error: 'A selected talent is unavailable.' };
+    const av = talentAvailability(tt, state.week, state.year);
+    if (!av.available) {
+      if (av.reason === 'Cooldown') return { state, error: `${tt.name} is in cooldown for ${av.cooldownWeeksLeft} more week(s).` };
+      if (av.reason === 'In production') return { state, error: `${tt.name} is already locked in another production.` };
+      return { state, error: `${tt.name} is unavailable: ${av.reason}.` };
+    }
+  }
+  // Enriched cast salaries (simplified: straight base salary for series, no BO % since no BO)
+  const enrichedCast = (args.cast || []).map(c => {
+    const t = state.talents.find(tt => tt.id === c.talentId);
+    if (!t) return null;
+    return { talentId: c.talentId, role: c.role, salary: +(t.salary * 0.6).toFixed(2) }; // TV pays ~60% of movie rate
+  }).filter(Boolean) as NonNullable<TVSeries['cast']>;
+
   const seriesId = uid('tvs');
   const seasons = Array.from({ length: args.seasons }, (_, i) => ({
     number: i + 1,
     episodes: args.episodesPerSeason,
     budgetM: args.budgetMPerSeason,
   }));
+  const totalWeeks = seasonProductionWeeks(args.episodesPerSeason);
   const series: TVSeries = {
     id: seriesId,
     title: args.title.trim(),
@@ -4298,23 +4326,30 @@ export function createTVSeries(state: GameState, args: {
     releaseYear: state.year,
     releaseWeek: state.week,
     releaseStrategy: args.releaseStrategy,
+    hybridPriority: args.releaseStrategy === 'hybrid' ? (args.hybridPriority || 'tv_first') : undefined,
     streamingTargetServiceId: args.streamingTargetServiceId,
     streamingTargetTierIds: args.streamingTargetTierIds,
     streamingWindowWeeks: args.streamingWindowWeeks ?? (args.releaseStrategy === 'hybrid' ? 4 : undefined),
     tvNetworkId: args.tvNetworkId,
     seasons,
     productionSeason: 1,
-    productionWeeksLeft: seasonProductionWeeks(args.episodesPerSeason),
+    productionWeeksLeft: totalWeeks,
+    productionTotalWeeks: totalWeeks,
+    writerId: args.writerId,
+    directorId: args.directorId,
+    cast: enrichedCast.length > 0 ? enrichedCast : undefined,
   };
   const player = { ...state.player, cash: +(state.player.cash - totalBudgetB).toFixed(3) };
+  // Lock talents to this series id
+  const talents = state.talents.map(t => involvedIds.includes(t.id) ? { ...t, inProductionMovieId: seriesId } : t);
   const tvSeries = [...(state.tvSeries || []), series];
   const newsLog = [{
     id: uid('news'), week: state.week, year: state.year, kind: 'production' as const,
     title: `Series greenlit: ${series.title}`,
-    detail: `${args.seasons} season${args.seasons !== 1 ? 's' : ''} × ${args.episodesPerSeason} eps · $${totalBudgetB.toFixed(2)}B committed · ${args.releaseStrategy}`,
+    detail: `${args.seasons} season${args.seasons !== 1 ? 's' : ''} × ${args.episodesPerSeason} eps · $${totalBudgetB.toFixed(2)}B committed · ${args.releaseStrategy}${args.releaseStrategy === 'hybrid' ? ` (${series.hybridPriority === 'streaming_first' ? 'Streaming-first' : 'TV-first'})` : ''}`,
     color: 'magenta' as const,
   }, ...(state.newsLog || [])].slice(0, 100);
-  return { state: { ...state, player, tvSeries, newsLog }, seriesId };
+  return { state: { ...state, player, talents, tvSeries, newsLog }, seriesId };
 }
 
 export function renewTVSeries(state: GameState, seriesId: string, args: { episodes: number; budgetM: number }): { state: GameState; error?: string } {
@@ -4344,6 +4379,7 @@ export function tickTVSeries(state: GameState): GameState {
   let franchises = [...state.franchises];
   let streamingServices = [...(state.streamingServices || [])];
   let player = state.player;
+  let talents = state.talents;
   const newsLog: typeof state.newsLog = [];
   const tvSeries = state.tvSeries.map(s => {
     if (s.status === 'cancelled') return s;
@@ -4376,14 +4412,30 @@ export function tickTVSeries(state: GameState): GameState {
         newsLog.push({ id: uid('news'), week: state.week, year: state.year, kind: 'license' as const, title: `${net.name} aired ${s.title} S${seasonNum}`, detail: `+$${feeB.toFixed(2)}B license fee.`, color: 'green' as const });
       }
     }
+    // V36 — Hybrid priority indicator in main release headline
+    const hybridLabel = s.releaseStrategy === 'hybrid'
+      ? (s.hybridPriority === 'streaming_first' ? 'Streaming-first hybrid' : 'TV-first hybrid')
+      : (s.releaseStrategy === 'tv' ? 'On TV' : 'Streaming exclusive');
     const fullyReleased = seasonNum >= s.seasons.length;
-    newsLog.push({ id: uid('news'), week: state.week, year: state.year, kind: 'release' as const, title: `${s.title} — Season ${seasonNum} premiered`, detail: `${s.releaseStrategy === 'tv' ? 'On TV' : s.releaseStrategy === 'streaming' ? 'Streaming exclusive' : 'Hybrid premiere'} · ${releasedSeasons[seasonNum - 1].avgScore}/100`, color: 'cyan' as const });
+    newsLog.push({ id: uid('news'), week: state.week, year: state.year, kind: 'release' as const, title: `${s.title} — Season ${seasonNum} premiered`, detail: `${hybridLabel} · ${releasedSeasons[seasonNum - 1].avgScore}/100`, color: 'cyan' as const });
+    const nextEps = !fullyReleased ? (s.seasons[seasonNum]?.episodes || 10) : 0;
+    const nextWeeks = !fullyReleased ? seasonProductionWeeks(nextEps) : undefined;
+    // V36 — Free locked talents when fully released (3-week cooldown like movies)
+    if (fullyReleased) {
+      const involved = [s.writerId, s.directorId, ...((s.cast || []).map(c => c.talentId))].filter(Boolean) as string[];
+      if (involved.length > 0) {
+        let cdW = state.week + 3; let cdY = state.year;
+        while (cdW > WEEKS_PER_YEAR) { cdW -= WEEKS_PER_YEAR; cdY += 1; }
+        talents = talents.map(t => involved.includes(t.id) ? { ...t, inProductionMovieId: undefined, availableFromWeek: cdW, availableFromYear: cdY } : t);
+      }
+    }
     return {
       ...s,
       seasons: releasedSeasons,
       status: 'released' as const,
       productionSeason: fullyReleased ? undefined : seasonNum + 1,
-      productionWeeksLeft: fullyReleased ? undefined : seasonProductionWeeks(s.seasons[seasonNum]?.episodes || 10),
+      productionWeeksLeft: nextWeeks,
+      productionTotalWeeks: nextWeeks,
     };
   });
   return {
@@ -4392,6 +4444,7 @@ export function tickTVSeries(state: GameState): GameState {
     franchises,
     streamingServices,
     player,
+    talents,
     newsLog: [...newsLog, ...(state.newsLog || [])].slice(0, 100),
   };
 }
@@ -4515,5 +4568,156 @@ export function acceptChannelContentCounter(state: GameState, licenseId: string)
 export function rejectChannelContentCounter(state: GameState, licenseId: string): { state: GameState } {
   const channelContentLicenses = (state.channelContentLicenses || []).filter(l => l.id !== licenseId);
   return { state: { ...state, channelContentLicenses } };
+}
+
+// =====================================================================
+// V36 — TV CHANNEL RENAME / DELETE
+// =====================================================================
+export function renameTVChannel(state: GameState, channelId: string, newName: string): { state: GameState; error?: string } {
+  const trimmed = newName.trim();
+  if (!trimmed) return { state, error: 'Name required.' };
+  if (trimmed.length > 32) return { state, error: 'Max 32 chars.' };
+  const ch = (state.tvNetworks || []).find(n => n.id === channelId);
+  if (!ch || ch.ownerStudioId !== state.player.id) return { state, error: 'Channel not owned by you.' };
+  const tvNetworks = (state.tvNetworks || []).map(n => n.id === channelId ? { ...n, displayName: trimmed, name: trimmed } : n);
+  return { state: { ...state, tvNetworks } };
+}
+
+export function deleteTVChannel(state: GameState, channelId: string): { state: GameState; error?: string } {
+  const ch = (state.tvNetworks || []).find(n => n.id === channelId);
+  if (!ch || ch.ownerStudioId !== state.player.id) return { state, error: 'Channel not owned by you.' };
+  // Refund 30% of last reasonable build cost (premium 0.30B, cable 0.18B, public 0.10B)
+  const baseCost = ch.kind === 'premium' ? 0.30 : ch.kind === 'cable' ? 0.18 : 0.10;
+  const refundB = +(baseCost * 0.30).toFixed(3);
+  const player = { ...state.player, cash: +(state.player.cash + refundB).toFixed(3) };
+  // Remove channel from networks list (full purge)
+  const tvNetworks = (state.tvNetworks || []).filter(n => n.id !== channelId);
+  // Remove from any packs
+  const channelPacks = (state.channelPacks || []).map(p => ({ ...p, channelIds: p.channelIds.filter(id => id !== channelId) })).filter(p => p.channelIds.length >= 2);
+  // Expire any cable carriage deals tied to this channel
+  const cableCarriageDeals = (state.cableCarriageDeals || []).map(d => d.channelId === channelId ? { ...d, status: 'expired' as const } : d);
+  // Drop any pending channelContentLicenses tied to this channel
+  const channelContentLicenses = (state.channelContentLicenses || []).filter(l => l.channelId !== channelId);
+  const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'studio' as const, title: `${ch.name} shut down`, detail: `Channel closed. +$${refundB.toFixed(3)}B salvage.`, color: 'red' as const }, ...(state.newsLog || [])].slice(0, 100);
+  return { state: { ...state, player, tvNetworks, channelPacks, cableCarriageDeals, channelContentLicenses, newsLog } };
+}
+
+// =====================================================================
+// V36 — CABLE PROVIDERS (recurring carriage revenue)
+// =====================================================================
+export function ensureCableProviders(state: GameState): GameState {
+  if (state.cableProviders && state.cableProviders.length > 0) return state;
+  return { ...state, cableProviders: CABLE_PROVIDERS_SEED.map(p => ({ ...p })) };
+}
+
+export function quoteCableCarriageDeal(state: GameState, args: { providerId: string; channelId: string; years: number }): { fairUSD: number; minUSD: number; maxUSD: number; estWeeklyRevM: number; signingBonusM: number; error?: string } {
+  const s = ensureCableProviders(state);
+  const prov = (s.cableProviders || []).find(p => p.id === args.providerId);
+  if (!prov) return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: 'Cable provider not found.' };
+  const ch = (s.tvNetworks || []).find(n => n.id === args.channelId);
+  if (!ch || ch.ownerStudioId !== state.player.id) return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: 'Channel not yours.' };
+  if (ch.kind === 'public') return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: 'Public channels do not negotiate carriage fees.' };
+  const range = cableCarriageFeeRange(prov.reputation, prov.tier);
+  // Channel reputation boosts fair fee linearly
+  const repBoost = Math.max(0.7, Math.min(1.4, ch.reputation / 70));
+  const fairUSD = +(range.fairUSD * repBoost).toFixed(2);
+  // Estimated weekly revenue: providerSubs (M) × fairUSD per month / 4 weeks
+  const estWeeklyRevM = +((prov.subscribers * fairUSD) / 4).toFixed(2);
+  // Signing bonus (player pays small upfront, larger for premium providers)
+  const signingBonusM = +(prov.subscribers * (prov.tier === 'premium' ? 0.4 : prov.tier === 'standard' ? 0.22 : 0.1) * (args.years / 5)).toFixed(2);
+  return { fairUSD, minUSD: +(range.minUSD * repBoost).toFixed(2), maxUSD: +(range.maxUSD * repBoost).toFixed(2), estWeeklyRevM, signingBonusM };
+}
+
+export function signCableCarriageDeal(state: GameState, args: { providerId: string; channelId: string; askingFeeUSD: number; years: number }): { state: GameState; error?: string; accepted?: boolean; counterFeeUSD?: number; dealId?: string } {
+  const s = ensureCableProviders(state);
+  const q = quoteCableCarriageDeal(s, { providerId: args.providerId, channelId: args.channelId, years: args.years });
+  if (q.error) return { state, error: q.error };
+  if (args.years < 1 || args.years > 10) return { state, error: 'Years must be 1–10.' };
+  if (args.askingFeeUSD <= 0) return { state, error: 'Set an asking fee.' };
+  if (state.player.cash < q.signingBonusM / 1000) return { state, error: `Need $${(q.signingBonusM / 1000).toFixed(3)}B for signing bonus.` };
+  // Provider accepts if asking <= maxUSD (player is asking provider to pay fee per sub — higher = bolder)
+  const dealId = uid('cdl');
+  let expW = state.week + args.years * WEEKS_PER_YEAR; let expY = state.year;
+  while (expW > WEEKS_PER_YEAR) { expW -= WEEKS_PER_YEAR; expY += 1; }
+  if (args.askingFeeUSD <= q.maxUSD) {
+    // Accepted
+    const deal: CableCarriageDeal = {
+      id: dealId, providerId: args.providerId, channelId: args.channelId,
+      feePerSubPerMonthUSD: args.askingFeeUSD, signedWeek: state.week, signedYear: state.year,
+      expiresWeek: expW, expiresYear: expY, years: args.years, status: 'active',
+      signingBonusM: q.signingBonusM, lifetimeRevenueB: 0,
+    };
+    const player = { ...state.player, cash: +(state.player.cash - q.signingBonusM / 1000).toFixed(3) };
+    const prov = (s.cableProviders || []).find(p => p.id === args.providerId)!;
+    const ch = (s.tvNetworks || []).find(n => n.id === args.channelId)!;
+    // V36 — Subscriber boost from carriage deal: +25% of provider subscribers (capped at +30% of channel base)
+    const boost = Math.min(ch.subscribers * 0.3, prov.subscribers * 0.25);
+    const tvNetworks = (s.tvNetworks || []).map(n => n.id === args.channelId ? { ...n, subscribers: +(n.subscribers + boost).toFixed(2) } : n);
+    const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'license' as const, title: `Carriage deal signed: ${prov.name} → ${ch.name}`, detail: `$${args.askingFeeUSD.toFixed(2)}/sub/mo × ${args.years}yr · est ~$${q.estWeeklyRevM.toFixed(2)}M/wk · +${boost.toFixed(1)}M subs`, color: 'green' as const }, ...(state.newsLog || [])].slice(0, 100);
+    return { state: { ...s, player, tvNetworks, cableCarriageDeals: [...(s.cableCarriageDeals || []), deal], newsLog }, accepted: true, dealId };
+  } else {
+    // Counter at a lower fee
+    const counterFeeUSD = +((q.fairUSD + q.maxUSD) / 2).toFixed(2);
+    const deal: CableCarriageDeal = {
+      id: dealId, providerId: args.providerId, channelId: args.channelId,
+      feePerSubPerMonthUSD: args.askingFeeUSD, signedWeek: state.week, signedYear: state.year,
+      expiresWeek: expW, expiresYear: expY, years: args.years, status: 'pending',
+      signingBonusM: q.signingBonusM, lifetimeRevenueB: 0,
+    };
+    return { state: { ...s, cableCarriageDeals: [...(s.cableCarriageDeals || []), deal] }, accepted: false, counterFeeUSD, dealId };
+  }
+}
+
+export function acceptCableCarriageCounter(state: GameState, dealId: string, counterFeeUSD: number): { state: GameState; error?: string } {
+  const deal = (state.cableCarriageDeals || []).find(d => d.id === dealId);
+  if (!deal || deal.status !== 'pending') return { state, error: 'Deal not found or not pending.' };
+  if (state.player.cash < deal.signingBonusM / 1000) return { state, error: `Need $${(deal.signingBonusM / 1000).toFixed(3)}B for signing bonus.` };
+  const player = { ...state.player, cash: +(state.player.cash - deal.signingBonusM / 1000).toFixed(3) };
+  const prov = (state.cableProviders || []).find(p => p.id === deal.providerId);
+  const ch = (state.tvNetworks || []).find(n => n.id === deal.channelId);
+  const boost = (prov && ch) ? Math.min(ch.subscribers * 0.3, prov.subscribers * 0.25) : 0;
+  const tvNetworks = (state.tvNetworks || []).map(n => n.id === deal.channelId ? { ...n, subscribers: +(n.subscribers + boost).toFixed(2) } : n);
+  const cableCarriageDeals = (state.cableCarriageDeals || []).map(d => d.id === dealId ? { ...d, feePerSubPerMonthUSD: counterFeeUSD, status: 'active' as const } : d);
+  return { state: { ...state, player, tvNetworks, cableCarriageDeals } };
+}
+
+export function rejectCableCarriageDeal(state: GameState, dealId: string): { state: GameState } {
+  const cableCarriageDeals = (state.cableCarriageDeals || []).filter(d => d.id !== dealId);
+  return { state: { ...state, cableCarriageDeals } };
+}
+
+export function cancelCableCarriageDeal(state: GameState, dealId: string): { state: GameState; error?: string } {
+  const deal = (state.cableCarriageDeals || []).find(d => d.id === dealId);
+  if (!deal) return { state, error: 'Deal not found.' };
+  // Early termination penalty: 10% of estimated remaining revenue
+  const prov = (state.cableProviders || []).find(p => p.id === deal.providerId);
+  let weeksLeft = (deal.expiresYear - state.year) * WEEKS_PER_YEAR + (deal.expiresWeek - state.week);
+  weeksLeft = Math.max(0, weeksLeft);
+  const remainingRevB = prov ? (prov.subscribers * deal.feePerSubPerMonthUSD * weeksLeft / 4) / 1000 : 0;
+  const penaltyB = +(remainingRevB * 0.1).toFixed(3);
+  if (state.player.cash < penaltyB) return { state, error: `Early termination penalty $${penaltyB.toFixed(3)}B exceeds your cash.` };
+  const player = { ...state.player, cash: +(state.player.cash - penaltyB).toFixed(3) };
+  const cableCarriageDeals = (state.cableCarriageDeals || []).map(d => d.id === dealId ? { ...d, status: 'expired' as const } : d);
+  return { state: { ...state, player, cableCarriageDeals } };
+}
+
+// Weekly tick: recurring carriage revenue from active cable deals + expiry handling.
+export function tickCableCarriage(state: GameState): GameState {
+  if (!state.cableCarriageDeals || state.cableCarriageDeals.length === 0) return state;
+  let player = state.player;
+  const nowKey = state.year * WEEKS_PER_YEAR + state.week;
+  const cableCarriageDeals = state.cableCarriageDeals.map(d => {
+    if (d.status !== 'active') return d;
+    const expKey = d.expiresYear * WEEKS_PER_YEAR + d.expiresWeek;
+    if (nowKey >= expKey) return { ...d, status: 'expired' as const };
+    const prov = (state.cableProviders || []).find(p => p.id === d.providerId);
+    const ch = (state.tvNetworks || []).find(n => n.id === d.channelId);
+    if (!prov || !ch || ch.closed) return d;
+    // Weekly revenue = providerSubs (M) × fee USD / 4 weeks → $M; /1000 to $B
+    const weeklyRevB = +((prov.subscribers * d.feePerSubPerMonthUSD) / 4 / 1000).toFixed(4);
+    player = { ...player, cash: +(player.cash + weeklyRevB).toFixed(3) };
+    return { ...d, lifetimeRevenueB: +(d.lifetimeRevenueB + weeklyRevB).toFixed(3) };
+  });
+  return { ...state, player, cableCarriageDeals };
 }
 

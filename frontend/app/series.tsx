@@ -43,18 +43,51 @@ export default function MySeriesScreen() {
         ) : series.map(sr => {
           const releasedSeasons = sr.seasons.filter(sn => sn.releaseWeek !== undefined).length;
           const inProd = sr.productionWeeksLeft !== undefined;
+          const progress = inProd && sr.productionTotalWeeks && sr.productionTotalWeeks > 0
+            ? Math.max(0, Math.min(1, 1 - ((sr.productionWeeksLeft || 0) / sr.productionTotalWeeks)))
+            : 0;
+          const cast = sr.cast || [];
+          const writer = sr.writerId ? state.talents.find(t => t.id === sr.writerId) : null;
+          const director = sr.directorId ? state.talents.find(t => t.id === sr.directorId) : null;
+          const hybridLabel = sr.releaseStrategy === 'hybrid'
+            ? (sr.hybridPriority === 'streaming_first' ? ' · Streaming-first' : ' · TV-first')
+            : '';
           return (
             <View key={sr.id} style={s.card}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <MaterialCommunityIcons name={STRAT_ICON[sr.releaseStrategy] as any} size={20} color={T.cyan} />
                 <View style={{ flex: 1, marginLeft: 8 }}>
                   <Text style={s.title}>{sr.title}</Text>
-                  <Text style={s.meta}>{sr.brand?.toUpperCase()} · {STRAT_LABEL[sr.releaseStrategy]} · {sr.seasons.length} season{sr.seasons.length !== 1 ? 's' : ''}</Text>
+                  <Text style={s.meta}>{sr.brand?.toUpperCase()} · {STRAT_LABEL[sr.releaseStrategy]}{hybridLabel} · {sr.seasons.length} season{sr.seasons.length !== 1 ? 's' : ''}</Text>
                 </View>
                 <View style={[s.pill, { backgroundColor: inProd ? T.yellow : T.green }]}>
-                  <Text style={s.pillTxt}>{inProd ? `S${sr.productionSeason} · ${sr.productionWeeksLeft}w left` : 'AIRED'}</Text>
+                  <Text style={s.pillTxt}>{inProd ? `S${sr.productionSeason} · ${sr.productionWeeksLeft}w` : 'AIRED'}</Text>
                 </View>
               </View>
+
+              {/* V36 — Production progress bar */}
+              {inProd ? (
+                <View style={s.progressTrack}>
+                  <View style={[s.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+                  <Text style={s.progressTxt}>{Math.round(progress * 100)}% of S{sr.productionSeason} produced</Text>
+                </View>
+              ) : null}
+
+              {/* V36 — Cast & Crew */}
+              {(writer || director || cast.length > 0) ? (
+                <View style={s.crewMini}>
+                  {writer ? <Text style={s.crewMiniTxt}><Text style={s.crewMiniLbl}>WRITER </Text>{writer.name}</Text> : null}
+                  {director ? <Text style={s.crewMiniTxt}><Text style={s.crewMiniLbl}>DIRECTOR </Text>{director.name}</Text> : null}
+                  {cast.length > 0 ? (
+                    <Text style={s.crewMiniTxt}>
+                      <Text style={s.crewMiniLbl}>CAST </Text>
+                      {cast.slice(0, 3).map(c => state.talents.find(t => t.id === c.talentId)?.name).filter(Boolean).join(', ')}
+                      {cast.length > 3 ? ` +${cast.length - 3} more` : ''}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+
               <View style={{ marginTop: 8 }}>
                 {sr.seasons.map(sn => (
                   <View key={sn.number} style={s.seasonRow}>
@@ -126,4 +159,10 @@ const s = StyleSheet.create({
   inp: { backgroundColor: T.cardDark, color: T.text, padding: 10, borderRadius: 8, marginTop: 6, fontSize: 14, fontWeight: '700', borderWidth: 1, borderColor: T.border },
   submit: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.yellow, paddingVertical: 14, borderRadius: 10 },
   submitTxt: { color: T.cardDark, fontWeight: '900', fontSize: 14 },
+  progressTrack: { marginTop: 10, height: 18, backgroundColor: T.card, borderRadius: 9, borderWidth: 1, borderColor: T.border, overflow: 'hidden', justifyContent: 'center', position: 'relative' },
+  progressFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: T.green },
+  progressTxt: { color: T.text, fontSize: 10, fontWeight: '900', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  crewMini: { marginTop: 8, backgroundColor: T.card, padding: 8, borderRadius: 6, borderLeftWidth: 2, borderLeftColor: T.cyan },
+  crewMiniTxt: { color: T.text, fontSize: 11, fontWeight: '700' },
+  crewMiniLbl: { color: T.textDim, fontWeight: '900' },
 });

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState, useMemo } from 'react';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useGame } from '../src/game/state';
-import { TV_NETWORKS_SEED } from '../src/game/data';
+import { TV_NETWORKS_SEED, CABLE_PROVIDERS_SEED } from '../src/game/data';
 import { T } from '../src/ui/theme';
 import { TopBar } from '../src/ui/components';
 import { uiAlert } from '../src/ui/ui-alert';
@@ -13,10 +13,10 @@ const REGIONS: TVNetworkRegion[] = ['North America', 'Europe', 'Latin America', 
 const KIND_LABEL: Record<TVChannelKind, string> = { public: 'Public', cable: 'Cable', premium: 'Premium' };
 const KIND_COLOR: Record<TVChannelKind, string> = { public: T.cyan, cable: T.yellow, premium: T.magenta };
 
-type Tab = 'networks' | 'deals' | 'mine';
+type Tab = 'networks' | 'deals' | 'mine' | 'cable';
 
 export default function TVNetworksScreen() {
-  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense } = useGame();
+  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal } = useGame();
   const [tab, setTab] = useState<Tab>('networks');
   const [regionFilter, setRegionFilter] = useState<TVNetworkRegion | 'All'>('All');
   const [kindFilter, setKindFilter] = useState<TVChannelKind | 'All'>('All');
@@ -46,6 +46,14 @@ export default function TVNetworksScreen() {
   const [licensePicks, setLicensePicks] = useState<string[]>([]);
   const [licenseYears, setLicenseYears] = useState('3');
   const [licenseFee, setLicenseFee] = useState('0.5');
+  // V36 — Rename modal & Cable carriage modal
+  const [renameChannelId, setRenameChannelId] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState('');
+  const [carriageProviderId, setCarriageProviderId] = useState<string | null>(null);
+  const [carriageChannelId, setCarriageChannelId] = useState<string | null>(null);
+  const [carriageYears, setCarriageYears] = useState('5');
+  const [carriageFee, setCarriageFee] = useState('0.50');
+  const [cableRegion, setCableRegion] = useState<TVNetworkRegion | 'All'>('All');
 
 
   if (!state) return null;
@@ -105,8 +113,9 @@ export default function TVNetworksScreen() {
       <View style={s.tabbar}>
         {([
           { k: 'networks' as Tab, label: 'Networks', icon: 'television-classic', badge: filtered.length },
-          { k: 'deals' as Tab, label: 'My Deals', icon: 'handshake', badge: deals.length },
-          { k: 'mine' as Tab, label: 'My Channels', icon: 'broadcast', badge: playerNets.length },
+          { k: 'deals' as Tab, label: 'Deals', icon: 'handshake', badge: deals.length },
+          { k: 'mine' as Tab, label: 'Mine', icon: 'broadcast', badge: playerNets.length },
+          { k: 'cable' as Tab, label: 'Cable', icon: 'cable-data', badge: (state.cableCarriageDeals || []).filter(d => d.status === 'active').length },
         ]).map(t => (
           <TouchableOpacity key={t.k} style={[s.tab, tab === t.k && s.tabActive]} onPress={() => setTab(t.k)} testID={`tv-tab-${t.k}`}>
             <MaterialCommunityIcons name={t.icon as any} size={16} color={tab === t.k ? T.cardDark : T.text} />
@@ -271,7 +280,35 @@ export default function TVNetworksScreen() {
                         setLicenseFee('0.5');
                       }} testID={`tv-license-${n.id}`}>
                         <MaterialCommunityIcons name="shopping" size={16} color={T.cardDark} />
-                        <Text style={s.dealBtnTxt}>License Content</Text>
+                        <Text style={s.dealBtnTxt}>License</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+                      <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.magenta, flex: 1 }]} onPress={() => {
+                        setRenameChannelId(n.id);
+                        setRenameInput(n.displayName || n.name);
+                      }} testID={`tv-rename-${n.id}`}>
+                        <MaterialCommunityIcons name="rename-box" size={16} color={T.cardDark} />
+                        <Text style={s.dealBtnTxt}>Rename</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.red, flex: 1 }]} onPress={() => {
+                        if (typeof window !== 'undefined' && typeof (window as any).confirm === 'function') {
+                          // web confirm
+                          if (!(window as any).confirm(`Shut down ${n.name}? You'll receive 30% salvage refund.`)) return;
+                          const r = deleteTVChannel(n.id);
+                          if (r.error) uiAlert('Cannot close', r.error); else uiAlert('Channel closed ✓', 'Salvage refund credited.');
+                        } else {
+                          Alert.alert('Shut down channel?', `${n.name} will be permanently closed. You'll receive 30% salvage refund.`, [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Shut Down', style: 'destructive', onPress: () => {
+                              const r = deleteTVChannel(n.id);
+                              if (r.error) uiAlert('Cannot close', r.error); else uiAlert('Channel closed ✓', 'Salvage refund credited.');
+                            }},
+                          ]);
+                        }
+                      }} testID={`tv-delete-${n.id}`}>
+                        <MaterialCommunityIcons name="delete" size={16} color={T.cardDark} />
+                        <Text style={s.dealBtnTxt}>Close</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -282,7 +319,101 @@ export default function TVNetworksScreen() {
         </ScrollView>
       )}
 
-      {/* Deal modal — full-screen */}
+      {tab === 'cable' && (() => {
+        const providers = (state.cableProviders && state.cableProviders.length > 0) ? state.cableProviders : CABLE_PROVIDERS_SEED;
+        const filteredProv = cableRegion === 'All' ? providers : providers.filter((p: any) => p.region === cableRegion);
+        const cableDeals = state.cableCarriageDeals || [];
+        return (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 80 }}>
+            <Text style={s.sectionHint}>Negotiate recurring carriage deals with cable providers. They pay you per subscriber per month for distributing your channels. Higher reputation providers pay more.</Text>
+
+            {/* Active carriage deals */}
+            {cableDeals.length > 0 ? (
+              <>
+                <Text style={[s.filterLbl, { marginTop: 8 }]}>YOUR CARRIAGE DEALS</Text>
+                {cableDeals.map(d => {
+                  const prov = providers.find((p: any) => p.id === d.providerId);
+                  const ch = playerNets.find((n: any) => n.id === d.channelId);
+                  const weeklyRevM = prov ? +((prov.subscribers * d.feePerSubPerMonthUSD) / 4).toFixed(2) : 0;
+                  return (
+                    <View key={d.id} style={s.netCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.netName}>{prov?.name || 'Unknown'} → {ch?.name || 'Unknown'}</Text>
+                          <Text style={s.netSub}>${d.feePerSubPerMonthUSD.toFixed(2)}/sub/mo · {d.years}yr · exp W{d.expiresWeek} Y{d.expiresYear}</Text>
+                          <Text style={[s.netSub, { color: d.status === 'active' ? T.green : T.yellow }]}>{d.status.toUpperCase()} · ~${weeklyRevM}M/wk · lifetime ${d.lifetimeRevenueB.toFixed(2)}B</Text>
+                        </View>
+                        {d.status === 'pending' ? (
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green, paddingHorizontal: 10 }]} onPress={() => {
+                              const r = acceptCableCarriageCounter(d.id, d.feePerSubPerMonthUSD);
+                              if (r.error) uiAlert('Failed', r.error); else uiAlert('Accepted ✓', 'Carriage deal active. Recurring revenue starts next week.');
+                            }} testID={`cd-accept-${d.id}`}>
+                              <Text style={s.smallBtnTxt}>ACCEPT</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.red, paddingHorizontal: 10 }]} onPress={() => rejectCableCarriageDeal(d.id)} testID={`cd-reject-${d.id}`}>
+                              <Text style={s.smallBtnTxt}>REJECT</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ) : d.status === 'active' ? (
+                          <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.red, paddingHorizontal: 10 }]} onPress={() => {
+                            const r = cancelCableCarriageDeal(d.id);
+                            if (r.error) uiAlert('Cannot cancel', r.error); else uiAlert('Cancelled', 'Early termination penalty paid.');
+                          }} testID={`cd-cancel-${d.id}`}>
+                            <Text style={s.smallBtnTxt}>CANCEL</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })}
+              </>
+            ) : null}
+
+            <Text style={[s.filterLbl, { marginTop: 12 }]}>Region</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+              {(['All', ...REGIONS] as const).map(r => (
+                <TouchableOpacity key={r} style={[s.chip, cableRegion === r && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setCableRegion(r as any)}>
+                  <Text style={[s.chipTxt, cableRegion === r && { color: T.cardDark }]}>{r}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={[s.filterLbl, { marginTop: 12 }]}>CABLE PROVIDERS ({filteredProv.length})</Text>
+            {playerNets.filter((n: any) => n.kind !== 'public').length === 0 ? (
+              <Text style={s.empty}>You need a Cable or Premium channel to negotiate carriage deals. Launch one in the "Mine" tab.</Text>
+            ) : null}
+            {filteredProv.map((p: any) => {
+              const tierColor = p.tier === 'premium' ? T.magenta : p.tier === 'standard' ? T.yellow : T.cyan;
+              return (
+                <View key={p.id} style={s.netCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={[s.kindBadge, { backgroundColor: tierColor }]}>
+                      <Text style={s.kindBadgeTxt}>{p.tier.toUpperCase()}</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 8 }}>
+                      <Text style={s.netName}>{p.name}</Text>
+                      <Text style={s.netSub}>{p.region} · {p.subscribers}M subs · {p.reputation}/100 rep</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity style={[s.dealBtn, { backgroundColor: tierColor }]} onPress={() => {
+                    const eligibleCh = playerNets.find((n: any) => n.kind !== 'public');
+                    if (!eligibleCh) { uiAlert('No channel', 'You need a non-public channel to negotiate carriage.'); return; }
+                    setCarriageProviderId(p.id);
+                    setCarriageChannelId(eligibleCh.id);
+                    setCarriageYears('5');
+                    const q = quoteCableCarriageDeal({ providerId: p.id, channelId: eligibleCh.id, years: 5 });
+                    setCarriageFee(q.fairUSD.toFixed(2));
+                  }} testID={`cp-deal-${p.id}`}>
+                    <MaterialCommunityIcons name="cable-data" size={16} color={T.cardDark} />
+                    <Text style={s.dealBtnTxt}>Negotiate Carriage</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </ScrollView>
+        );
+      })()}
       <Modal visible={!!dealNetId} animationType="slide" onRequestClose={() => setDealNetId(null)}>
         {dealNetId ? (() => {
           const net = networks.find((n: any) => n.id === dealNetId);
@@ -445,7 +576,7 @@ export default function TVNetworksScreen() {
                       <MaterialCommunityIcons name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={selected ? T.green : T.textMute} />
                       <View style={{ flex: 1, marginLeft: 8 }}>
                         <Text style={s.movieTxt} numberOfLines={1}>{m.title}</Text>
-                        <Text style={s.movieSub}>Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
+                        <Text style={s.movieSub}>Rated {m.rating} · {m.type} · Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
                       </View>
                     </TouchableOpacity>
                   );
@@ -598,6 +729,102 @@ export default function TVNetworksScreen() {
           );
         })() : null}
       </Modal>
+
+      {/* V36 — Rename channel modal */}
+      <Modal visible={!!renameChannelId} transparent animationType="fade" onRequestClose={() => setRenameChannelId(null)}>
+        <View style={s.modalBg}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Rename Channel</Text>
+            <TextInput value={renameInput} onChangeText={setRenameInput} placeholder="New channel name" placeholderTextColor={T.textMute} maxLength={32} style={s.inp} testID="rename-input" autoFocus />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.cardDark, flex: 1, paddingVertical: 12 }]} onPress={() => setRenameChannelId(null)}>
+                <Text style={[s.smallBtnTxt, { color: T.text }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green, flex: 1, paddingVertical: 12 }]} onPress={() => {
+                if (!renameChannelId) return;
+                const r = renameTVChannel(renameChannelId, renameInput);
+                if (r.error) { uiAlert('Failed', r.error); return; }
+                setRenameChannelId(null);
+                uiAlert('Renamed ✓', `Channel renamed to "${renameInput}".`);
+              }} testID="rename-save">
+                <Text style={s.smallBtnTxt}>SAVE</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* V36 — Carriage deal negotiation modal */}
+      <Modal visible={!!carriageProviderId} animationType="slide" onRequestClose={() => setCarriageProviderId(null)}>
+        {carriageProviderId && carriageChannelId ? (() => {
+          const providers = (state.cableProviders && state.cableProviders.length > 0) ? state.cableProviders : CABLE_PROVIDERS_SEED;
+          const prov = providers.find((p: any) => p.id === carriageProviderId);
+          const ch = playerNets.find((n: any) => n.id === carriageChannelId);
+          if (!prov || !ch) return null;
+          const yrs = parseInt(carriageYears, 10) || 5;
+          const q = quoteCableCarriageDeal({ providerId: carriageProviderId, channelId: carriageChannelId, years: yrs });
+          const askingF = parseFloat(carriageFee) || 0;
+          const estWeekly = +((prov.subscribers * askingF) / 4).toFixed(2);
+          return (
+            <SafeAreaView style={{ flex: 1, backgroundColor: T.panel }} edges={['top', 'bottom']}>
+              <View style={s.fsHeader}>
+                <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setCarriageProviderId(null)}><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+                <Text style={s.fsHeaderTitle} numberOfLines={1}>Carriage Deal · {prov.name}</Text>
+                <View style={{ width: 40 }} />
+              </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+                <Text style={s.netSub}>{prov.region} · {(prov as any).tier.toUpperCase()} TIER · {prov.subscribers}M subs · {prov.reputation}/100 rep</Text>
+
+                <Text style={s.lbl}>YOUR CHANNEL</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                  {playerNets.filter((n: any) => n.kind !== 'public').map((n: any) => (
+                    <TouchableOpacity key={n.id} style={[s.chip, carriageChannelId === n.id && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => {
+                      setCarriageChannelId(n.id);
+                      const nq = quoteCableCarriageDeal({ providerId: carriageProviderId, channelId: n.id, years: yrs });
+                      setCarriageFee(nq.fairUSD.toFixed(2));
+                    }}>
+                      <Text style={[s.chipTxt, carriageChannelId === n.id && { color: T.cardDark }]}>{n.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                <Text style={s.lbl}>YEARS (1–10)</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {[1, 3, 5, 7, 10].map(y => (
+                    <TouchableOpacity key={y} style={[s.chip, parseInt(carriageYears, 10) === y && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => {
+                      setCarriageYears(String(y));
+                      const nq = quoteCableCarriageDeal({ providerId: carriageProviderId, channelId: carriageChannelId, years: y });
+                      setCarriageFee(nq.fairUSD.toFixed(2));
+                    }}>
+                      <Text style={[s.chipTxt, parseInt(carriageYears, 10) === y && { color: T.cardDark }]}>{y}yr</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={s.lbl}>FEE PER SUB / MONTH (USD)</Text>
+                <TextInput value={carriageFee} onChangeText={(v) => setCarriageFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={6} style={s.inp} testID="cd-fee-input" />
+                <View style={s.quoteBox}>
+                  <Text style={s.quoteLbl}>FAIR VALUE</Text>
+                  <Text style={s.quoteVal}>${q.fairUSD.toFixed(2)}/sub/mo</Text>
+                  <Text style={s.quoteSub}>Range ${q.minUSD.toFixed(2)} – ${q.maxUSD.toFixed(2)} · ~${estWeekly}M/wk recurring · Signing bonus: $${q.signingBonusM.toFixed(2)}M upfront</Text>
+                </View>
+
+                <TouchableOpacity style={s.submit} onPress={() => {
+                  if (!carriageProviderId || !carriageChannelId) return;
+                  const r = signCableCarriageDeal({ providerId: carriageProviderId, channelId: carriageChannelId, askingFeeUSD: askingF, years: yrs });
+                  if (r.error) { uiAlert('Failed', r.error); return; }
+                  setCarriageProviderId(null);
+                  if (r.accepted) uiAlert('Deal signed ✓', `Recurring ${estWeekly}M/wk for ${yrs} years.`);
+                  else uiAlert('Counter received', `Provider countered at $${r.counterFeeUSD?.toFixed(2)}/sub/mo. Accept in the Cable tab.`);
+                }} testID="cd-submit">
+                  <MaterialCommunityIcons name="cable-data" size={20} color={T.cardDark} />
+                  <Text style={s.submitTxt}>SUBMIT OFFER</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </SafeAreaView>
+          );
+        })() : null}
+      </Modal>
     </View>
   );
 }
@@ -647,4 +874,7 @@ const s = StyleSheet.create({
   quoteSub: { color: T.textDim, fontSize: 11, marginTop: 4 },
   submit: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.yellow, paddingVertical: 14, borderRadius: 10 },
   submitTxt: { color: T.cardDark, fontWeight: '900', fontSize: 14 },
+  modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  modalCard: { backgroundColor: T.card, padding: 20, borderRadius: 14, width: '100%', maxWidth: 380, borderWidth: 2, borderColor: T.border },
+  modalTitle: { color: T.text, fontSize: 18, fontWeight: '900', textAlign: 'center', marginBottom: 12 },
 });
