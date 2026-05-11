@@ -123,7 +123,7 @@ export function signBulkLicenseDeal(state: GameState, p: BulkLicenseDealParams):
   const updatedPlayer = { ...state.player, cash: +(state.player.cash - quote.feeM / 1000).toFixed(3) };
   const relationships = { ...state.relationships };
   nudgeRelInPlace(relationships, state.player.id, p.rivalStudioId, 6);
-  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} signs a $${quote.feeM.toFixed(1)}M bulk-license deal with ${rival.name} (${p.movieCount} films / ${p.years}y).` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} signs a $${quote.feeM.toFixed(1)}M bulk-license deal with ${rival.name} (${p.movieCount} films / ${p.years}y).` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player: updatedPlayer, streamingServices: services, relationships, newsLog }, feeM: quote.feeM };
 }
 
@@ -194,7 +194,7 @@ export function signFranchiseBulkLicense(state: GameState, p: FranchiseBulkLicen
   const updatedPlayer = { ...state.player, cash: +(state.player.cash - quote.feeM / 1000).toFixed(3) };
   const relationships = { ...state.relationships };
   nudgeRelInPlace(relationships, state.player.id, fr.studioId, 6);
-  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} bulk-licenses the entire ${fr.name} franchise to ${cur.name} for $${quote.feeM.toFixed(1)}M / ${p.years}y (${existingIds.length} films + future).` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} bulk-licenses the entire ${fr.name} franchise to ${cur.name} for $${quote.feeM.toFixed(1)}M / ${p.years}y (${existingIds.length} films + future).` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player: updatedPlayer, streamingServices: services, movies, relationships, newsLog }, feeM: quote.feeM };
 }
 
@@ -410,7 +410,7 @@ function seedHistory(s: GameState): GameState {
     { week: 1, year: s.year, text: `Industry overview: ${s.rivals.length} active studios, ${movies.length} films in distribution, ${seededServices.length} streaming services online.` },
     ...s.newsLog,
   ];
-  return { ...s, movies, streamingServices: seededServices, newsLog: news.slice(0, 100) };
+  return { ...s, movies, streamingServices: seededServices, newsLog: news.slice(0, 400) };
 }
 
 function makeHistoricMovie(s: GameState, studioId: string, franchiseId: string | undefined, releaseWeek: number, releaseYear: number, usedTitles?: Set<string>, sequelInfo?: { brand: 'Original' | 'Sequel' | 'Spinoff'; sequelNum: number }): Movie | null {
@@ -650,7 +650,7 @@ export function createMovie(state: GameState, args: CreateMovieArgs): { state: G
   // Bump packsUsed on the IP license, if attached
   let ownedIPLicenses = state.ownedIPLicenses || [];
   if (attachedIP) ownedIPLicenses = ownedIPLicenses.map(l => l.id === attachedIP!.id ? { ...l, packsUsed: l.packsUsed + 1 } : l);
-  const newsLog = crossoverNewsLog.length ? [...crossoverNewsLog, ...state.newsLog].slice(0, 100) : state.newsLog;
+  const newsLog = crossoverNewsLog.length ? [...crossoverNewsLog, ...state.newsLog].slice(0, 400) : state.newsLog;
   return { state: { ...state, player: updatedPlayer, rivals: updatedRivals, talents: updatedTalents, movies: [...state.movies, movie], franchises: updatedFranchises, ownedIPLicenses, newsLog }, movie };
 }
 
@@ -690,7 +690,7 @@ export function launchPlayerStreamingService(state: GameState, args: LaunchStrea
     return { ...m, inStreamingServiceIds: [...(m.inStreamingServiceIds || []), service.id] };
   });
   const updatedPlayer = { ...state.player, cash: +(state.player.cash - cost).toFixed(3) };
-  const newsLog = [{ week: state.week, year: state.year, text: `${service.name} launches — ${state.player.name} enters the streaming wars.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${service.name} launches — ${state.player.name} enters the streaming wars.` }, ...state.newsLog].slice(0, 400);
   return {
     state: { ...state, player: updatedPlayer, movies: updatedMovies, streamingServices: [...(state.streamingServices || []), service], newsLog },
     service,
@@ -726,7 +726,7 @@ export function deletePlayerStreamingService(state: GameState, serviceId: string
     return { ...m, inStreamingServiceIds: m.inStreamingServiceIds.filter(id => id !== serviceId) };
   });
   const services = state.streamingServices.filter(s => s.id !== serviceId);
-  const newsLog = [{ week: state.week, year: state.year, text: `${svc.name} shuts down. ${state.player.name} retires the service.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${svc.name} shuts down. ${state.player.name} retires the service.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, streamingServices: services, movies, newsLog } };
 }
 
@@ -851,7 +851,7 @@ export function renewLicense(state: GameState, serviceId: string, movieId: strin
       : l),
   };
   const updatedPlayer = { ...state.player, cash: +(state.player.cash - feeB).toFixed(3) };
-  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} renews ${movie.title} on ${svc.name} for ${additionalYears}y${isEarly ? ' (early-renewal -25%)' : ''} ($${fee.toFixed(1)}M).` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} renews ${movie.title} on ${svc.name} for ${additionalYears}y${isEarly ? ' (early-renewal -25%)' : ''} ($${fee.toFixed(1)}M).` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player: updatedPlayer, streamingServices: services, newsLog }, fee };
 }
 
@@ -971,7 +971,7 @@ export function licenseMovieToStreaming(state: GameState, serviceId: string, arg
   services[svcIdx] = cur;
   const updatedPlayer = { ...state.player, cash: +(state.player.cash - feeB).toFixed(3) };
   // Note: we don't add this licensed movie to movie.inStreamingServiceIds because that field is for owner-controlled tracking.
-  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} licenses ${movie.title} for ${args.yearsLicensed}y on ${cur.name} ($${fee.toFixed(1)}M).` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} licenses ${movie.title} for ${args.yearsLicensed}y on ${cur.name} ($${fee.toFixed(1)}M).` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player: updatedPlayer, streamingServices: services, newsLog }, fee };
 }
 
@@ -1194,7 +1194,7 @@ export function hireTalent(state: GameState, args: HireTalentArgs): { state: Gam
     const newsLog = [
       { week: state.week, year: state.year, text: `${talent.name} rejected ${state.player.name}'s contract offer. "${acceptance.reason}"` },
       ...state.newsLog
-    ].slice(0, 100);
+    ].slice(0, 400);
     return { state: { ...state, newsLog }, error: `${talent.name} rejected your offer. ${acceptance.reason}.`, accepted: false };
   }
   
@@ -1216,7 +1216,7 @@ export function hireTalent(state: GameState, args: HireTalentArgs): { state: Gam
   const newsLog = [
     { week: state.week, year: state.year, text: `${state.player.name} signs ${talent.name} to a ${args.numMovies}-movie deal ($${args.upfrontPayment.toFixed(1)}M + ${args.boPercent}% BO).` },
     ...state.newsLog
-  ].slice(0, 100);
+  ].slice(0, 400);
   
   return { state: { ...state, talents: updatedTalents, player: updatedPlayer, newsLog }, accepted: true };
 }
@@ -1234,7 +1234,7 @@ export function fireTalent(state: GameState, talentId: string): { state: GameSta
   const newsLog = [
     { week: state.week, year: state.year, text: `${state.player.name} releases ${talent.name} from their contract (${talent.underContract.remainingMovies} movies remaining).` },
     ...state.newsLog
-  ].slice(0, 100);
+  ].slice(0, 400);
   
   return { state: { ...state, talents: updatedTalents, newsLog } };
 }
@@ -1585,7 +1585,7 @@ export function acceptLicenseOffer(state: GameState, offerId: string): { state: 
   const newsLog = [
     { week: state.week, year: state.year, text: `${state.player.name} licenses ${movie.title} to ${svc.name} ($${offer.feeM.toFixed(1)}M / ${offer.years}yr).` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, player: updatedPlayer, streamingServices: services, pendingOffers: state.pendingOffers!.filter(o => o.id !== offerId), relationships, newsLog } };
 }
 
@@ -1624,7 +1624,7 @@ export function counterLicenseOffer(state: GameState, offerId: string, counterFe
     const newsLog = [
       { week: state.week, year: state.year, text: `${svc.name} agrees: ${movie.title} for $${counterFeeM.toFixed(1)}M / ${offer.years}yr.` },
       ...state.newsLog,
-    ].slice(0, 100);
+    ].slice(0, 400);
     return { state: { ...state, player: updatedPlayer, streamingServices: services, pendingOffers: state.pendingOffers!.filter(o => o.id !== offerId), relationships, newsLog } };
   }
   if (ratio <= 1.30 && offer.round === 1) {
@@ -1638,7 +1638,7 @@ export function counterLicenseOffer(state: GameState, offerId: string, counterFe
     const newsLog = [
       { week: state.week, year: state.year, text: `${svc.name} counters your ${movie.title} at $${midpoint.toFixed(1)}M.` },
       ...state.newsLog,
-    ].slice(0, 100);
+    ].slice(0, 400);
     return { state: { ...state, pendingOffers: state.pendingOffers!.map(o => o.id === offerId ? updated : o), newsLog } };
   }
   if (ratio <= 1.60 && offer.round === 1) {
@@ -1651,7 +1651,7 @@ export function counterLicenseOffer(state: GameState, offerId: string, counterFe
     const newsLog = [
       { week: state.week, year: state.year, text: `${svc.name} pushes back hard: $${finalFee.toFixed(1)}M final on ${movie.title}.` },
       ...state.newsLog,
-    ].slice(0, 100);
+    ].slice(0, 400);
     return { state: { ...state, pendingOffers: state.pendingOffers!.map(o => o.id === offerId ? updated : o), newsLog } };
   }
   // Walk away (ratio>1.60 or out of rounds)
@@ -1660,7 +1660,7 @@ export function counterLicenseOffer(state: GameState, offerId: string, counterFe
   const newsLog = [
     { week: state.week, year: state.year, text: `${svc.name} walks away from ${movie.title} — too pricey.` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, pendingOffers: state.pendingOffers!.filter(o => o.id !== offerId), relationships, newsLog } };
 }
 
@@ -1672,7 +1672,7 @@ export function rejectLicenseOffer(state: GameState, offerId: string): { state: 
   const newsLog = [
     { week: state.week, year: state.year, text: `${state.player.name} rejects ${svc?.name || 'a streamer'}'s offer for ${movie?.title || 'a title'}.` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, pendingOffers: state.pendingOffers!.filter(o => o.id !== offerId), newsLog } };
 }
 
@@ -1700,7 +1700,7 @@ export function signNegotiatedContract(state: GameState, talentId: string, numMo
   const newsLog = [
     { week: state.week, year: state.year, text: `${state.player.name} signs ${talent.name} after negotiation: ${numMovies}-movie deal ($${upfrontPayment.toFixed(1)}M + ${boPercent}% BO).` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, talents: updatedTalents, player: updatedPlayer, newsLog } };
 }
 
@@ -2340,7 +2340,7 @@ export function simulateWeek(state: GameState): GameState {
     pendingOffers,
     festivals: state.festivals || [],
     cinemaDeals: state.cinemaDeals || [],
-    newsLog: [...news, ...state.newsLog].slice(0, 100),
+    newsLog: [...news, ...state.newsLog].slice(0, 400),
   };
 }
 
@@ -2513,7 +2513,7 @@ function resolveFranchiseAi(state: GameState, offerId: string): { state: GameSta
   if (decision.action === 'accept') return finalizeFranchiseTrade(state, offer.id);
   if (decision.action === 'reject') {
     offers[idx] = { ...offer, status: 'rejected', lastActor: 'to', message: 'Declined. Terms insufficient.' };
-    const newsLog = [{ week: state.week, year: state.year, text: `${aiIsSeller ? 'Rival' : 'Buyer'} rejected ${state.player.name}'s ${offer.kind} offer on ${fr.name}.` }, ...state.newsLog].slice(0, 100);
+    const newsLog = [{ week: state.week, year: state.year, text: `${aiIsSeller ? 'Rival' : 'Buyer'} rejected ${state.player.name}'s ${offer.kind} offer on ${fr.name}.` }, ...state.newsLog].slice(0, 400);
     return { state: { ...state, franchiseOffers: offers, newsLog } };
   }
   // Counter
@@ -2602,7 +2602,7 @@ function finalizeFranchiseTrade(state: GameState, offerId: string): { state: Gam
   offers[idx] = { ...o, status: 'accepted', message: `Trade closed at $${priceB.toFixed(2)}B.` };
   const sellerName = sellerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === sellerId)?.name || '—';
   const buyerName = buyerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === buyerId)?.name || '—';
-  const newsLog = [{ week: state.week, year: state.year, text: `🤝 ${sellerName} sells ${fr.name} to ${buyerName} for $${priceB.toFixed(2)}B.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `🤝 ${sellerName} sells ${fr.name} to ${buyerName} for $${priceB.toFixed(2)}B.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player, rivals, franchises: newFranchises, movies: newMovies, relationships, franchiseOffers: offers, newsLog } };
 }
 
@@ -2818,7 +2818,7 @@ function finalizeBulkCatalog(state: GameState, offerId: string): { state: GameSt
     nudgeRelInPlace(relationships, buyerId, sellerId, 3);
     const buyerName = buyerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === buyerId)?.name || '—';
     const sellerName = sellerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === sellerId)?.name || '—';
-    const newsLog = [{ week: state.week, year: state.year, text: `📀 ${buyerName} bulk-licenses ${o.futureMovieCount} future ${sellerName} films for $${o.priceB.toFixed(2)}B / ${o.years}yr.` }, ...state.newsLog].slice(0, 100);
+    const newsLog = [{ week: state.week, year: state.year, text: `📀 ${buyerName} bulk-licenses ${o.futureMovieCount} future ${sellerName} films for $${o.priceB.toFixed(2)}B / ${o.years}yr.` }, ...state.newsLog].slice(0, 400);
     return { state: { ...state, player, rivals, streamingServices: services, bulkCatalogOffers: offers, relationships, newsLog } };
   }
 
@@ -2866,7 +2866,7 @@ function finalizeBulkCatalog(state: GameState, offerId: string): { state: GameSt
     const buyerName = buyerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === buyerId)?.name || '—';
     const sellerName = sellerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === sellerId)?.name || '—';
     const frName = state.franchises.find(f => f.id === o.franchiseId)?.name || 'franchise';
-    const newsLog = [{ week: state.week, year: state.year, text: `📀 ${buyerName} bulk-licenses the entire ${frName} (${sellerName}) for $${o.priceB.toFixed(2)}B / ${o.years}yr.` }, ...state.newsLog].slice(0, 100);
+    const newsLog = [{ week: state.week, year: state.year, text: `📀 ${buyerName} bulk-licenses the entire ${frName} (${sellerName}) for $${o.priceB.toFixed(2)}B / ${o.years}yr.` }, ...state.newsLog].slice(0, 400);
     return { state: { ...state, player, rivals, movies, streamingServices: services, bulkCatalogOffers: offers, relationships, newsLog } };
   }
 
@@ -2911,7 +2911,7 @@ function finalizeBulkCatalog(state: GameState, offerId: string): { state: GameSt
   nudgeRelInPlace(relationships, buyerId, sellerId, 3);
   const buyerName = buyerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === buyerId)?.name || '—';
   const sellerName = sellerId === state.player.id ? state.player.name : state.rivals.find(r => r.id === sellerId)?.name || '—';
-  const newsLog = [{ week: state.week, year: state.year, text: `📀 ${buyerName} licenses ${o.movieIds.length} ${sellerName} titles${o.exclusivity ? ' (EXCLUSIVE)' : ''} for $${o.priceB.toFixed(2)}B / ${o.years}yr.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `📀 ${buyerName} licenses ${o.movieIds.length} ${sellerName} titles${o.exclusivity ? ' (EXCLUSIVE)' : ''} for $${o.priceB.toFixed(2)}B / ${o.years}yr.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player, rivals, movies, streamingServices: services, bulkCatalogOffers: offers, relationships, newsLog } };
 }
 
@@ -2941,7 +2941,7 @@ function aiBackgroundTrades(state: GameState): GameState {
     rivalsCopy[bi] = { ...rivalsCopy[bi], cash: +(rivalsCopy[bi].cash - price).toFixed(3) };
     const franchises = s.franchises.map(f => f.id === fr.id ? { ...f, studioId: buyer.id } : f);
     const movies = s.movies.map(m => m.franchiseId === fr.id ? { ...m, studioId: buyer.id } : m);
-    const news = [{ week: s.week, year: s.year, text: `🏛 ${seller.name} sells ${fr.name} to ${buyer.name} for $${price}B.` }, ...s.newsLog].slice(0, 100);
+    const news = [{ week: s.week, year: s.year, text: `🏛 ${seller.name} sells ${fr.name} to ${buyer.name} for $${price}B.` }, ...s.newsLog].slice(0, 400);
     s = { ...s, rivals: rivalsCopy, franchises, movies, newsLog: news };
   }
   // 2) AI → Player: buy offer on one of player's franchises (rare).
@@ -3104,7 +3104,7 @@ function spawnFestivalIfDue(state: GameState): GameState {
     id: uid('fest_'), name: tpl.name, season: tpl.season, region: tpl.region,
     week: state.week, year: state.year, status: 'active', lots,
   };
-  const newsLog = [{ week: state.week, year: state.year, text: `🎬 ${tpl.name} opens in ${tpl.region} — 3 indie titles up for auction.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `🎬 ${tpl.name} opens in ${tpl.region} — 3 indie titles up for auction.` }, ...state.newsLog].slice(0, 400);
   return { ...state, festivals: [...existing, fest], newsLog };
 }
 
@@ -3182,7 +3182,7 @@ function resolveFestivalLots(state: GameState): GameState {
     });
     return { ...fest, status: 'concluded' as const, lots, closedAt: { week: state.week, year: state.year } };
   });
-  const newsLog = [...news, ...state.newsLog].slice(0, 100);
+  const newsLog = [...news, ...state.newsLog].slice(0, 400);
   return { ...state, festivals: updatedFests, movies, player, rivals, newsLog };
 }
 
@@ -3219,7 +3219,7 @@ export function signCinemaDeal(state: GameState, chainId: string, years: number,
     const reason = openPos > latePos
       ? `opening ${(openShare * 100).toFixed(0)}% too high — we'll meet at ${(counterOpen * 100).toFixed(0)}%`
       : `late ${(lateShare * 100).toFixed(0)}% too high — we'll meet at ${(counterLate * 100).toFixed(0)}%`;
-    const newsLog = [{ week: state.week, year: state.year, text: `${chain.name} counter-offers ${state.player.name}: opening ${(counterOpen * 100).toFixed(0)}% / late ${(counterLate * 100).toFixed(0)}% / ${counterYears}y (${reason}).` }, ...state.newsLog].slice(0, 100);
+    const newsLog = [{ week: state.week, year: state.year, text: `${chain.name} counter-offers ${state.player.name}: opening ${(counterOpen * 100).toFixed(0)}% / late ${(counterLate * 100).toFixed(0)}% / ${counterYears}y (${reason}).` }, ...state.newsLog].slice(0, 400);
     return { state: { ...state, newsLog }, counter: { openShare: counterOpen, lateShare: counterLate, years: counterYears, reason } };
   }
 
@@ -3232,7 +3232,7 @@ export function signCinemaDeal(state: GameState, chainId: string, years: number,
     guaranteedTheaters: Math.round(chain.theaters * (0.55 + state.player.rating * 0.07)),
   };
   const cinemaDeals = [...(state.cinemaDeals || []), deal];
-  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} signs a ${years}-year deal with ${chain.name} (${chain.region}) — opening ${(openShare * 100).toFixed(0)}% / late ${(lateShare * 100).toFixed(0)}%.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${state.player.name} signs a ${years}-year deal with ${chain.name} (${chain.region}) — opening ${(openShare * 100).toFixed(0)}% / late ${(lateShare * 100).toFixed(0)}%.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, cinemaDeals, newsLog } };
 }
 
@@ -3307,7 +3307,7 @@ export function generateInboundIPOffer(state: GameState): GameState {
     ipId: ip.id,
     feeM, boPercent, merchPercent, years, packs, exclusivity, sublicensable,
   };
-  const news = [{ week: state.week, year: state.year, text: `📜 ${licensor.name} offers ${state.player.name} the ${ip.name} IP rights — ${packs} films / ${years}y / $${feeM.toFixed(1)}M.` }, ...state.newsLog].slice(0, 100);
+  const news = [{ week: state.week, year: state.year, text: `📜 ${licensor.name} offers ${state.player.name} the ${ip.name} IP rights — ${packs} films / ${years}y / $${feeM.toFixed(1)}M.` }, ...state.newsLog].slice(0, 400);
   return { ...state, externalIPOffers: [...(state.externalIPOffers || []), offer], newsLog: news };
 }
 
@@ -3338,7 +3338,7 @@ export function counterIPOffer(state: GameState, offerId: string, counter: { fee
   if (newTerms.feeM >= aiPrevFee - 0.001 && newTerms.boPercent >= aiPrevBo - 0.5 && newTerms.merchPercent >= aiPrevMerch - 0.5) {
     const offers = state.externalIPOffers!.slice();
     offers[offerIdx] = { ...offer, ...newTerms, status: 'pending', round: offer.round + 1, lastActor: 'to', history: [...offer.history, { actor: 'to', priceB: newTerms.feeM / 1000, week: state.week, year: state.year }] };
-    return { state: { ...state, externalIPOffers: offers, newsLog: [{ week: state.week, year: state.year, text: `📜 ${ip.name} licensor agrees to revised terms — accept to finalise.` }, ...state.newsLog].slice(0, 100) } };
+    return { state: { ...state, externalIPOffers: offers, newsLog: [{ week: state.week, year: state.year, text: `📜 ${ip.name} licensor agrees to revised terms — accept to finalise.` }, ...state.newsLog].slice(0, 400) } };
   }
   // AI's acceptance floor: 88% of fair on fee, fair-1.5pp on royalties.
   const playerFairBo = 2 + (ip.popularity / 100) * 5;
@@ -3350,7 +3350,7 @@ export function counterIPOffer(state: GameState, offerId: string, counter: { fee
   if (newTerms.feeM >= feeFloor && newTerms.boPercent >= boFloor && newTerms.merchPercent >= merchFloor) {
     const offers = state.externalIPOffers!.slice();
     offers[offerIdx] = { ...offer, ...newTerms, status: 'pending', round: offer.round + 1, lastActor: 'to', history: [...offer.history, { actor: 'to', priceB: newTerms.feeM / 1000, week: state.week, year: state.year }] };
-    return { state: { ...state, externalIPOffers: offers, newsLog: [{ week: state.week, year: state.year, text: `📜 ${ip.name} licensor agrees to revised terms — accept to finalise.` }, ...state.newsLog].slice(0, 100) } };
+    return { state: { ...state, externalIPOffers: offers, newsLog: [{ week: state.week, year: state.year, text: `📜 ${ip.name} licensor agrees to revised terms — accept to finalise.` }, ...state.newsLog].slice(0, 400) } };
   }
   const offers = state.externalIPOffers!.slice();
   // Counter: move 50% from AI's anchor toward player's offer; never cross AI's own anchor or floor.
@@ -3367,7 +3367,7 @@ export function counterIPOffer(state: GameState, offerId: string, counter: { fee
     merchPercent: +compromise(aiPrevMerch, newTerms.merchPercent, merchFloor).toFixed(1),
   };
   offers[offerIdx] = { ...offer, ...aiCounter, status: 'pending', round: offer.round + 2, lastActor: 'from', history: [...offer.history, { actor: 'to', priceB: newTerms.feeM / 1000, week: state.week, year: state.year }, { actor: 'from', priceB: aiCounter.feeM / 1000, week: state.week, year: state.year }] };
-  return { state: { ...state, externalIPOffers: offers, newsLog: [{ week: state.week, year: state.year, text: `↩ ${ip.name} licensor counters: $${aiCounter.feeM.toFixed(1)}M / ${aiCounter.boPercent.toFixed(1)}% BO / ${aiCounter.merchPercent.toFixed(1)}% merch / ${newTerms.years}y / ${newTerms.packs} packs.` }, ...state.newsLog].slice(0, 100) } };
+  return { state: { ...state, externalIPOffers: offers, newsLog: [{ week: state.week, year: state.year, text: `↩ ${ip.name} licensor counters: $${aiCounter.feeM.toFixed(1)}M / ${aiCounter.boPercent.toFixed(1)}% BO / ${aiCounter.merchPercent.toFixed(1)}% merch / ${newTerms.years}y / ${newTerms.packs} packs.` }, ...state.newsLog].slice(0, 400) } };
 }
 
 export function acceptIPOffer(state: GameState, offerId: string): { state: GameState; error?: string } {
@@ -3396,7 +3396,7 @@ export function acceptIPOffer(state: GameState, offerId: string): { state: GameS
     externalIPs = externalIPs.map(i => i.id === ip.id ? { ...i, exclusiveLicenseeStudioId: state.player.id } : i);
   }
   const updatedPlayer = { ...state.player, cash: +(state.player.cash - offer.feeM / 1000).toFixed(3) };
-  const news = [{ week: state.week, year: state.year, text: `✅ ${state.player.name} licenses ${ip.name} from ${state.externalLicensors!.find(l => l.id === ip.licensorId)?.name} — ${offer.packs} films / ${offer.years}y${offer.exclusivity ? ' (EXCLUSIVE)' : ''}.` }, ...state.newsLog].slice(0, 100);
+  const news = [{ week: state.week, year: state.year, text: `✅ ${state.player.name} licenses ${ip.name} from ${state.externalLicensors!.find(l => l.id === ip.licensorId)?.name} — ${offer.packs} films / ${offer.years}y${offer.exclusivity ? ' (EXCLUSIVE)' : ''}.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, externalIPOffers: offers, externalIPs, ownedIPLicenses: [...(state.ownedIPLicenses || []), license], player: updatedPlayer, newsLog: news } };
 }
 
@@ -3432,7 +3432,7 @@ export function createOutboundIPListing(state: GameState, args: { sourceFranchis
     sublicensable: !!args.sublicensable,
   };
   const termTag = args.exclusivity ? ' (exclusive)' : (args.sublicensable ? ' (sublicensable)' : '');
-  const news = [{ week: state.week, year: state.year, text: `📤 ${state.player.name} lists IP for ${args.category} spin-offs${termTag} — bids invited.` }, ...state.newsLog].slice(0, 100);
+  const news = [{ week: state.week, year: state.year, text: `📤 ${state.player.name} lists IP for ${args.category} spin-offs${termTag} — bids invited.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, outboundIPListings: [...(state.outboundIPListings || []), listing], newsLog: news }, listingId: listing.id };
 }
 
@@ -3468,7 +3468,7 @@ export function generateOutboundBid(state: GameState): GameState {
     status: 'pending',
     createdWeek: state.week, createdYear: state.year,
   };
-  const news = [{ week: state.week, year: state.year, text: `📥 ${licensor.name} bids on your IP listing — $${feeM.toFixed(1)}M + ${royaltyPercent}% royalty / ${years}y.` }, ...state.newsLog].slice(0, 100);
+  const news = [{ week: state.week, year: state.year, text: `📥 ${licensor.name} bids on your IP listing — $${feeM.toFixed(1)}M + ${royaltyPercent}% royalty / ${years}y.` }, ...state.newsLog].slice(0, 400);
   return { ...state, outboundIPBids: [...(state.outboundIPBids || []), bid], newsLog: news };
 }
 
@@ -3498,7 +3498,7 @@ export function acceptOutboundBid(state: GameState, bidId: string): { state: Gam
   const listings = (state.outboundIPListings || []).map(l => l.id === listing.id ? { ...l, status: 'closed' as const } : l);
   const queue = [...(state.outboundRoyaltyQueue || []), royEntry];
   const licensor = state.externalLicensors!.find(l => l.id === bid.licensorId);
-  const news = [{ week: state.week, year: state.year, text: `✅ Sold ${listing.category} rights to ${licensor?.name} — $${bid.feeM.toFixed(1)}M + ${bid.royaltyPercent}% royalty.` }, ...state.newsLog].slice(0, 100);
+  const news = [{ week: state.week, year: state.year, text: `✅ Sold ${listing.category} rights to ${licensor?.name} — $${bid.feeM.toFixed(1)}M + ${bid.royaltyPercent}% royalty.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, outboundIPBids: bids, outboundIPListings: listings, outboundRoyaltyQueue: queue, player: updatedPlayer, newsLog: news } };
 }
 
@@ -3528,17 +3528,17 @@ export function counterOutboundBid(state: GameState, bidId: string, terms: { fee
   const licensor = state.externalLicensors?.find(l => l.id === bid.licensorId);
   if (richer <= 1.10) {
     bids[idx] = { ...bid, feeM: +newFee.toFixed(1), royaltyPercent: +newRoy.toFixed(1), years: newYears };
-    news = [{ week: state.week, year: state.year, text: `🤝 ${licensor?.name || 'Agency'} accepts your terms — bid revised to $${newFee.toFixed(1)}M / ${newRoy.toFixed(1)}% / ${newYears}y.` }, ...state.newsLog].slice(0, 100);
+    news = [{ week: state.week, year: state.year, text: `🤝 ${licensor?.name || 'Agency'} accepts your terms — bid revised to $${newFee.toFixed(1)}M / ${newRoy.toFixed(1)}% / ${newYears}y.` }, ...state.newsLog].slice(0, 400);
   } else if (richer <= 1.30) {
     // Midpoint counter from agency
     const midFee = +((bid.feeM + newFee) / 2).toFixed(1);
     const midRoy = +((bid.royaltyPercent + newRoy) / 2).toFixed(1);
     const midYears = Math.round((bid.years + newYears) / 2);
     bids[idx] = { ...bid, feeM: midFee, royaltyPercent: midRoy, years: midYears };
-    news = [{ week: state.week, year: state.year, text: `↩ ${licensor?.name || 'Agency'} counters: $${midFee.toFixed(1)}M / ${midRoy.toFixed(1)}% / ${midYears}y.` }, ...state.newsLog].slice(0, 100);
+    news = [{ week: state.week, year: state.year, text: `↩ ${licensor?.name || 'Agency'} counters: $${midFee.toFixed(1)}M / ${midRoy.toFixed(1)}% / ${midYears}y.` }, ...state.newsLog].slice(0, 400);
   } else {
     bids[idx] = { ...bid, status: 'rejected' };
-    news = [{ week: state.week, year: state.year, text: `❌ ${licensor?.name || 'Agency'} walks away — your counter was too rich.` }, ...state.newsLog].slice(0, 100);
+    news = [{ week: state.week, year: state.year, text: `❌ ${licensor?.name || 'Agency'} walks away — your counter was too rich.` }, ...state.newsLog].slice(0, 400);
   }
   return { state: { ...state, outboundIPBids: bids, newsLog: news } };
 }
@@ -3564,7 +3564,7 @@ export function processOutboundRoyalties(state: GameState): GameState {
   }).filter((x: any) => x !== null) as typeof q;
   if (cashAdd === 0 && updated.length === q.length) return state;
   const player = { ...state.player, cash: +(state.player.cash + cashAdd / 1000).toFixed(3) };
-  return { ...state, player, outboundRoyaltyQueue: updated, newsLog: [...news, ...state.newsLog].slice(0, 100) };
+  return { ...state, player, outboundRoyaltyQueue: updated, newsLog: [...news, ...state.newsLog].slice(0, 400) };
 }
 
 
@@ -3625,7 +3625,7 @@ export function generateCinemaProposals(state: GameState, options?: { forceCount
   const newsLog = [
     { week: state.week, year: state.year, text: `🎬 Cinema Manager: ${newProposals.length} new deal${newProposals.length > 1 ? 's' : ''} on the table — review & approve in Cinemas.` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, cinemaProposals, newsLog }, created: newProposals.length };
 }
 
@@ -3648,7 +3648,7 @@ export function approveCinemaProposal(state: GameState, proposalId: string): { s
   const newsLog = [
     { week: state.week, year: state.year, text: `✅ ${state.player.name} signs ${proposal.years}-year deal with ${chain.name} (Cinema Manager) — opening ${(proposal.openShare * 100).toFixed(0)}% / late ${(proposal.lateShare * 100).toFixed(0)}%.` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, cinemaDeals, cinemaProposals, newsLog } };
 }
 
@@ -3817,7 +3817,7 @@ export function buildOwnedCinemas(
   const newsLog = [
     { week: state.week, year: state.year, text: `🏗 ${state.player.name} builds ${newCinemas.length} cinema${newCinemas.length > 1 ? 's' : ''} (-$${totalCostM.toFixed(0)}M).` },
     ...state.newsLog,
-  ].slice(0, 100);
+  ].slice(0, 400);
   return { state: { ...state, ownedCinemas, player: updatedPlayer, newsLog }, built: newCinemas.length, totalCostM };
 }
 
@@ -3860,7 +3860,7 @@ export function scheduleMoviesInOwnedCinemas(
   if (scheduled > 0) {
     s = {
       ...s,
-      newsLog: [{ week: s.week, year: s.year, text: `📅 Scheduled ${scheduled} title${scheduled > 1 ? 's' : ''} across ${cinemaIds.length} owned cinema${cinemaIds.length > 1 ? 's' : ''}.` }, ...s.newsLog].slice(0, 100),
+      newsLog: [{ week: s.week, year: s.year, text: `📅 Scheduled ${scheduled} title${scheduled > 1 ? 's' : ''} across ${cinemaIds.length} owned cinema${cinemaIds.length > 1 ? 's' : ''}.` }, ...s.newsLog].slice(0, 400),
     };
   }
   return { state: s, scheduled, failed };
@@ -3879,7 +3879,7 @@ export function demolishOwnedCinema(state: GameState, cinemaId: string): { state
   const refundM = +(c.buildCost * 0.3).toFixed(1);
   const ownedCinemas = (state.ownedCinemas || []).filter(cc => cc.id !== cinemaId);
   const player = { ...state.player, cash: +(state.player.cash + refundM / 1000).toFixed(3) };
-  const newsLog = [{ week: state.week, year: state.year, text: `💥 ${c.displayName || c.name} demolished — +$${refundM.toFixed(1)}M salvage.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `💥 ${c.displayName || c.name} demolished — +$${refundM.toFixed(1)}M salvage.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, ownedCinemas, player, newsLog }, refundM };
 }
 
@@ -3921,7 +3921,7 @@ export function toggleOwnedCinemaAmenity(
     ...cc,
     amenities: { ...(cc.amenities || {}), [amenity]: install ? true : false },
   } : cc);
-  const newsLog = [{ week: state.week, year: state.year, text: `${install ? '🛠' : '💥'} ${c.displayName || c.name}: ${install ? 'installed' : 'removed'} ${spec.label}${install ? ` (-$${cost.toFixed(1)}M)` : ` (+$${(-cost).toFixed(1)}M refund)`}.` }, ...state.newsLog].slice(0, 100);
+  const newsLog = [{ week: state.week, year: state.year, text: `${install ? '🛠' : '💥'} ${c.displayName || c.name}: ${install ? 'installed' : 'removed'} ${spec.label}${install ? ` (-$${cost.toFixed(1)}M)` : ` (+$${(-cost).toFixed(1)}M refund)`}.` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, ownedCinemas, player, newsLog }, cost };
 }
 
@@ -4035,7 +4035,7 @@ export function tickOwnedCinemas(state: GameState): GameState {
 
   player = { ...player, cash: +(player.cash - totalOpex / 1000 + totalRevenue).toFixed(3) };
   if (totalRevenue * 1000 > 0.1) news.push({ week: state.week, year: state.year, text: `🎟 Owned cinemas: +$${(totalRevenue * 1000).toFixed(1)}M revenue, -$${totalOpex.toFixed(1)}M opex.` });
-  return { ...state, ownedCinemas: updated, player, newsLog: [...news, ...state.newsLog].slice(0, 100) };
+  return { ...state, ownedCinemas: updated, player, newsLog: [...news, ...state.newsLog].slice(0, 400) };
 }
 
 
@@ -4081,7 +4081,7 @@ export function signCinemaSupplierDeal(state: GameState, args: { rivalStudioId: 
     routedReleasesCount: 0,
     lifetimeRevenueToPlayerB: 0,
   };
-  const news = [{ week: state.week, year: state.year, text: `🤝 ${state.player.name} signs ${args.years}-yr cinema supplier deal with ${rival.name} ($${(args.upfrontFeeM).toFixed(1)}M upfront; ${q.revShareToPlayer*100}% rev share).` }, ...state.newsLog].slice(0, 100);
+  const news = [{ week: state.week, year: state.year, text: `🤝 ${state.player.name} signs ${args.years}-yr cinema supplier deal with ${rival.name} ($${(args.upfrontFeeM).toFixed(1)}M upfront; ${q.revShareToPlayer*100}% rev share).` }, ...state.newsLog].slice(0, 400);
   return { state: { ...state, player, rivals, cinemaSupplierDeals: [...(state.cinemaSupplierDeals || []), deal], newsLog: news }, deal };
 }
 
@@ -4145,7 +4145,7 @@ function tickCinemaSupplierDeals(state: GameState): GameState {
       lifetimeRevenueToPlayerB: +(d.lifetimeRevenueToPlayerB + extraRevenueB + (routed * d.perReleaseKickbackM / 1000)).toFixed(4),
     });
   }
-  return { ...state, player, rivals, cinemaSupplierDeals: updatedDeals, newsLog: news.slice(0, 100) };
+  return { ...state, player, rivals, cinemaSupplierDeals: updatedDeals, newsLog: news.slice(0, 400) };
 }
 
 
@@ -4223,7 +4223,7 @@ export function proposeTVNetworkDeal(state: GameState, args: { networkId: string
     title: `${net.name} licensed ${args.movieIds.length} film${args.movieIds.length !== 1 ? 's' : ''} from you`,
     detail: `$${finalFee.toFixed(2)}B over ${args.years}yr${args.exclusivity ? ' (exclusive)' : ''}.`,
     color: 'green' as const,
-  }, ...(state.newsLog || [])].slice(0, 100);
+  }, ...(state.newsLog || [])].slice(0, 400);
   return { state: { ...st0, player, tvNetworkDeals: [...(st0.tvNetworkDeals || []), deal], newsLog }, dealId, accepted: true };
 }
 
@@ -4427,7 +4427,7 @@ export function createTVSeries(state: GameState, args: {
     title: `Series greenlit: ${series.title}`,
     detail: `${args.seasons} season${args.seasons !== 1 ? 's' : ''} × ${args.episodesPerSeason} eps · $${totalBudgetB.toFixed(2)}B committed · ${args.releaseStrategy}${args.releaseStrategy === 'hybrid' ? ` (${series.hybridPriority === 'streaming_first' ? 'Streaming-first' : 'TV-first'})` : ''}`,
     color: 'magenta' as const,
-  }, ...(state.newsLog || [])].slice(0, 100);
+  }, ...(state.newsLog || [])].slice(0, 400);
   return { state: { ...state, player, talents, tvSeries, newsLog }, seriesId };
 }
 
@@ -4524,7 +4524,7 @@ export function tickTVSeries(state: GameState): GameState {
     streamingServices,
     player,
     talents,
-    newsLog: [...newsLog, ...(state.newsLog || [])].slice(0, 100),
+    newsLog: [...newsLog, ...(state.newsLog || [])].slice(0, 400),
   };
 }
 
@@ -4618,7 +4618,7 @@ export function proposeChannelContentLicense(state: GameState, args: { channelId
     const tvNetworks = (state.tvNetworks || []).map(n => n.id === ch.id ? { ...n, programmingMovieIds: [...(n.programmingMovieIds || []), ...args.movieIds.filter(mid => !(n.programmingMovieIds || []).includes(mid))] } : n);
     // Credit rival studio (cash on Studio model)
     const rivals = state.rivals.map(r => r.id === args.rivalStudioId ? { ...r, cash: +(r.cash + args.askingFeeB).toFixed(3) } : r);
-    const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'license' as const, title: `${ch.name} licensed ${args.movieIds.length} film${args.movieIds.length !== 1 ? 's' : ''} from ${rival.name}`, detail: `$${args.askingFeeB.toFixed(2)}B × ${args.years}yr`, color: 'cyan' as const }, ...(state.newsLog || [])].slice(0, 100);
+    const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'license' as const, title: `${ch.name} licensed ${args.movieIds.length} film${args.movieIds.length !== 1 ? 's' : ''} from ${rival.name}`, detail: `$${args.askingFeeB.toFixed(2)}B × ${args.years}yr`, color: 'cyan' as const }, ...(state.newsLog || [])].slice(0, 400);
     return { state: { ...state, player, rivals, tvNetworks, channelContentLicenses: [...(state.channelContentLicenses || []), license], newsLog }, licenseId, accepted: true };
   } else {
     // Counter higher
@@ -4677,7 +4677,7 @@ export function deleteTVChannel(state: GameState, channelId: string): { state: G
   const cableCarriageDeals = (state.cableCarriageDeals || []).map(d => d.channelId === channelId ? { ...d, status: 'expired' as const } : d);
   // Drop any pending channelContentLicenses tied to this channel
   const channelContentLicenses = (state.channelContentLicenses || []).filter(l => l.channelId !== channelId);
-  const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'studio' as const, title: `${ch.name} shut down`, detail: `Channel closed. +$${refundB.toFixed(3)}B salvage.`, color: 'red' as const }, ...(state.newsLog || [])].slice(0, 100);
+  const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'studio' as const, title: `${ch.name} shut down`, detail: `Channel closed. +$${refundB.toFixed(3)}B salvage.`, color: 'red' as const }, ...(state.newsLog || [])].slice(0, 400);
   return { state: { ...state, player, tvNetworks, channelPacks, cableCarriageDeals, channelContentLicenses, newsLog } };
 }
 
@@ -4732,7 +4732,7 @@ export function signCableCarriageDeal(state: GameState, args: { providerId: stri
     // V36 — Subscriber boost from carriage deal: +25% of provider subscribers (capped at +30% of channel base)
     const boost = Math.min(ch.subscribers * 0.3, prov.subscribers * 0.25);
     const tvNetworks = (s.tvNetworks || []).map(n => n.id === args.channelId ? { ...n, subscribers: +(n.subscribers + boost).toFixed(2) } : n);
-    const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'license' as const, title: `Carriage deal signed: ${prov.name} → ${ch.name}`, detail: `$${args.askingFeeUSD.toFixed(2)}/sub/mo × ${args.years}yr · est ~$${q.estWeeklyRevM.toFixed(2)}M/wk · +${boost.toFixed(1)}M subs`, color: 'green' as const }, ...(state.newsLog || [])].slice(0, 100);
+    const newsLog = [{ id: uid('news'), week: state.week, year: state.year, kind: 'license' as const, title: `Carriage deal signed: ${prov.name} → ${ch.name}`, detail: `$${args.askingFeeUSD.toFixed(2)}/sub/mo × ${args.years}yr · est ~$${q.estWeeklyRevM.toFixed(2)}M/wk · +${boost.toFixed(1)}M subs`, color: 'green' as const }, ...(state.newsLog || [])].slice(0, 400);
     return { state: { ...s, player, tvNetworks, cableCarriageDeals: [...(s.cableCarriageDeals || []), deal], newsLog }, accepted: true, dealId };
   } else {
     // Counter at a lower fee
@@ -4836,7 +4836,7 @@ export function cancelTVSeries(state: GameState, seriesId: string): { state: Gam
     title: `Series cancelled: ${series.title}`,
     detail: salvageB > 0 ? `Production halted. Salvaged $${(salvageB * 1000).toFixed(1)}M.` : 'Production halted.',
     color: 'red' as const,
-  }, ...(state.newsLog || [])].slice(0, 100);
+  }, ...(state.newsLog || [])].slice(0, 400);
   return { state: { ...state, player, talents, tvSeries, newsLog } };
 }
 
@@ -4926,7 +4926,7 @@ export function broadcastBulkCatalogLicense(
   if (accNames.length) news.push({ week: s.week, year: s.year, text: `✅ Accepted by: ${accNames.join(', ')}.` });
   if (ctrNames.length) news.push({ week: s.week, year: s.year, text: `↔️ Countered by: ${ctrNames.join(', ')}. Check Deals & Offers.` });
   if (rejNames.length) news.push({ week: s.week, year: s.year, text: `❌ Passed: ${rejNames.join(', ')}.` });
-  s = { ...s, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+  s = { ...s, newsLog: [...news, ...s.newsLog].slice(0, 400) };
 
   return { state: s, created, accepted, counters, rejected };
 }
@@ -4994,7 +4994,7 @@ export function tickAIInterStudioLicensing(state: GameState): GameState {
     }
   }
 
-  return { ...s, movies, streamingServices: services, relationships, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+  return { ...s, movies, streamingServices: services, relationships, newsLog: [...news, ...s.newsLog].slice(0, 400) };
 }
 
 // --- AI <-> AI franchise trades (cash-rich rivals try to buy hot franchises) ---
@@ -5033,7 +5033,7 @@ export function tickAIInterStudioFranchiseTrades(state: GameState): GameState {
     news.push({ week: s.week, year: s.year, text: `🏆 ${buyer.name} acquires the ${target.name} franchise from ${rivals[sellerIdx].name} for $${offerB.toFixed(2)}B.` });
   }
 
-  return { ...s, rivals, franchises, movies, relationships, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+  return { ...s, rivals, franchises, movies, relationships, newsLog: [...news, ...s.newsLog].slice(0, 400) };
 }
 
 // --- AI launches & shuts down streaming services ---
@@ -5046,8 +5046,8 @@ export function tickAIStreamingLifecycle(state: GameState): GameState {
   for (const r of s.rivals) {
     const myServices = services.filter(sv => sv.studioId === r.id);
     const myReleased = movies.filter(m => m.studioId === r.id && m.status === 'released');
-    // LAUNCH: rich rival with 6+ films and no service yet
-    if (myServices.length === 0 && myReleased.length >= 6 && r.cash >= 0.5 && Math.random() < 0.015) {
+    // LAUNCH: rival has 3+ released films and no service yet (V38 — loosened from 6+ for more visible activity)
+    if (myServices.length === 0 && myReleased.length >= 3 && r.cash >= 0.25 && Math.random() < 0.025) {
       const baseTiers = [
         { id: uid('t_'), name: 'Basic', monthlyPriceUSD: 7.99 },
         { id: uid('t_'), name: 'Standard', monthlyPriceUSD: 12.99 },
@@ -5085,7 +5085,7 @@ export function tickAIStreamingLifecycle(state: GameState): GameState {
     }
   }
 
-  return { ...s, streamingServices: services, movies, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+  return { ...s, streamingServices: services, movies, newsLog: [...news, ...s.newsLog].slice(0, 400) };
 }
 
 // --- AI rivals produce TV series (uses same talent pool — competes with player) ---
@@ -5097,13 +5097,14 @@ export function tickAIRivalTVSeries(state: GameState): GameState {
   let rivals = s.rivals.slice();
 
   for (const r of state.rivals) {
-    if (Math.random() > 0.022) continue; // ~2.2% per rival per week
+    if (Math.random() > 0.05) continue; // V38 — bumped from 2.2% to 5% so series do appear
     if (r.cash < 0.05) continue;
-    // Pick available talent (writer + director + 2 cast) — competes with player & other AI
+    // Pick available talent (writer + director + ≥1 cast) — competes with player & other AI
     const availWriter = talents.find(t => t.role === 'writer' && !t.retired && talentAvailability(t, s.week, s.year).available);
     const availDirector = talents.find(t => t.role === 'director' && !t.retired && talentAvailability(t, s.week, s.year).available);
     const availActors = talents.filter(t => (t.role === 'actor' || t.role === 'actress') && !t.retired && talentAvailability(t, s.week, s.year).available).slice(0, 2);
-    if (!availWriter || !availDirector || availActors.length < 2) continue;
+    // V38 — loosened: 1 cast member is enough (was 2)
+    if (!availWriter || !availDirector || availActors.length < 1) continue;
 
     const rivalSvc = (s.streamingServices || []).find(sv => sv.studioId === r.id);
     const seasonsN = 1 + Math.floor(Math.random() * 3); // 1..3
@@ -5148,7 +5149,7 @@ export function tickAIRivalTVSeries(state: GameState): GameState {
     s = { ...s, rivals };
   }
 
-  return { ...s, talents, tvSeries, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+  return { ...s, talents, tvSeries, newsLog: [...news, ...s.newsLog].slice(0, 400) };
 }
 
 // Helper: generate a TV series title for an AI rival (avoids player movie/franchise collisions).
@@ -5190,7 +5191,7 @@ export function tickTVNetworksLicenseAI(state: GameState): GameState {
     }
   }
 
-  return { ...s, rivals, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+  return { ...s, rivals, newsLog: [...news, ...s.newsLog].slice(0, 400) };
 }
 
 // --- AI strategic exclusivity (rivals lock their streaming hits as service exclusives) ---

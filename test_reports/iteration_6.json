@@ -1,0 +1,38 @@
+{
+  "summary": "RETEST V38 iter-2 #2 PASS. The three follow-up fixes (newsLog cap 100→400 globally, tickAIStreamingLifecycle guards loosened to released>=3 & cash>=0.25 & p=2.5%, tickAIRivalTVSeries p=2.2%→5% & cast min 2→1) ALL had the intended effect. Across a fresh 200-week skip-week run (5×40w cycles from new game @ year51, $10B cash, studio 'Luna Productions'), the final newsLog snapshot contained 4 of 5 V38 emoji flavors: 📦 inter-studio licensing=3 entries, 🏆 franchise trade=17 entries, 🚀 streaming launch=2 entries, 📺 AI TV series greenlight=12 entries, 📡 TV network licenses AI movie=0 entries. Requirement was ≥3 of 5 → PASS (4/5). State growth: tvSeries.length=133 (was 0 in iter-5), streamingServices=14 (was 4 in iter-5 — 10 new 🚀 launches), franchises=308 owned by all 14 studio IDs. No regression: 0 pageerrors, no NaN, all 14 rival cash values are finite numbers, dashboard renders correctly, week/year ticked Y51 W1 → Y55 W9 ≈ 200 weeks.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "AI World Dynamics — 📡 TV network licenses AI movie (5th V38 flavor)",
+        "issue": "📡 emoji entries did NOT appear in newsLog after 200 weeks (count=0). The other 4 flavors fire abundantly (📦×3, 🏆×17, 🚀×2, 📺×12) so the engine and log cap are clearly fine. The 📡 dynamic (tickAIRivalTVNetworkLicense or similar) likely has its own guards that silently no-op. Not a blocker for this retest (requirement was ≥3 of 5; we have 4), but worth investigating in a follow-up if the user wants full coverage. Suspect: probability too low, or a 'TV network exists' / 'AI movie not already licensed' guard rejects every roll.",
+        "affected_testIDs": []
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "ALL 3 FIXES VERIFIED EFFECTIVE: (a) newsLog cap=400 lets V38 emoji entries survive ~10x longer — 4 of 5 flavors now observable. (b) tickAIStreamingLifecycle loosened guards: 10 new streaming services launched (4→14) in 200w, was 0 in iter-5. (c) tickAIRivalTVSeries loosened: 133 TV series produced in 200w, was 0 in iter-5. Closes the iter-5 blockers.",
+    "MINOR FOLLOW-UP (optional, not blocking): 📡 (TV network licenses AI movie) still produces 0 entries. If the user wants 5/5 coverage, investigate the tick function that should emit 📡 — probably a hard guard (e.g., no TV networks in seed, or every AI movie is already licensed). Not required by current PASS criteria."
+  ],
+  "critical_code_review_comments": [
+    "Verified sim.ts grep: 63 occurrences of `.slice(0, 400)` and 0 of `.slice(0, 100)` — global replace is clean.",
+    "Verified sim.ts:5050 — tickAIStreamingLifecycle now reads `myReleased.length >= 3 && r.cash >= 0.25 && Math.random() < 0.025`. Confirmed working empirically (10 launches in 200w).",
+    "Verified sim.ts:5100 — tickAIRivalTVSeries probability bumped to 0.05 (comment confirms 2.2%→5%). Empirically a very generous 133 series in 200w, slightly higher than the 10×200×0.05≈100 expected; cast min loosening to 1 also clearly working.",
+    "No regression: 0 pageerrors, no NaN cash, dashboard navigation intact.",
+    "Side observation: tvSeries=133 over 200w is on the higher end and may eventually bloat localStorage; consider per-rival caps or pruning old completed/cancelled series if the count keeps climbing year over year. Not a blocker."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "n/a (frontend-only)",
+    "frontend": "PRIMARY REQUIREMENT (≥3 of 5 V38 emoji flavors in newsLog after 200w): PASS (4/5 — 📦📦📦, 🏆×17, 🚀×2, 📺×12; only 📡=0). STATE GROWTH: PASS (tvSeries 0→133, streamingServices 4→14, franchises 110→308 across 14 owners). NO REGRESSION: PASS (0 errors, all cash finite, dashboard/nav intact)."
+  },
+  "seed_data_creation": "Fresh game per run: localStorage cleared → new-game-btn → studio name 'Luna Productions' → cash-4 ($10B) → start-game-btn. Then 5 × 40-week skip cycles via sim-multi-btn (input '40' → multi-weeks-go). Final state W9 Y55 (~200 weeks elapsed).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "V38 iter-2 retest #2 PASSES the ≥3-of-5 requirement (4/5 flavors observable, only 📡 missing). All three fixes from iteration_5 action items took effect. The only remaining tail item is the 📡 (TV network licenses AI movie) flavor — 0 entries in 200w; investigate only if a follow-up requires 5/5 coverage. To reproduce results: clear localStorage 'mooncinema_save_v8', new-game-btn → 'Luna Productions' → cash-4 → start, then 5× sim-multi-btn '40' → multi-weeks-go. Then `JSON.parse(localStorage.mooncinema_save_v8)` and scan `.newsLog[*].text` for the 5 emojis. Note: clicking multi-weeks-go in Playwright with strict timeout=10s appears to timeout (because the click handler synchronously runs the 40-week sim and blocks the event loop ~3-8s), but the click DOES go through — work around by catching the timeout and then polling for the modal to close.",
+  "rca_of_issue": "n/a (no bug, retest confirms successful fixes)."
+}
