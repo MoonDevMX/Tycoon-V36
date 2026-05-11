@@ -24,6 +24,10 @@ export default function OffersScreen() {
   const [counterVal, setCounterVal] = useState('');
   const [activeFranchiseId, setActiveFranchiseId] = useState<string | null>(null);
   const [activeBulkId, setActiveBulkId] = useState<string | null>(null);
+  // V39 — Multi-select mode for batch accept/reject on franchise + bulk catalog cards.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedFranchise, setSelectedFranchise] = useState<Set<string>>(new Set());
+  const [selectedBulk, setSelectedBulk] = useState<Set<string>>(new Set());
   // IP inbound counter modal
   const [ipCounterId, setIpCounterId] = useState<string | null>(null);
   const [cFee, setCFee] = useState(''); const [cBO, setCBO] = useState(''); const [cMerch, setCMerch] = useState('');
@@ -101,6 +105,42 @@ export default function OffersScreen() {
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 12 }}>
+          {/* V39 — Multi-select toggle + batch action on selection */}
+          {(franchiseOffers.length + bulkOffers.length) > 1 ? (
+            <View style={s.selectModeBar}>
+              <TouchableOpacity
+                style={[s.selectModeBtn, selectMode && { backgroundColor: T.cyan }]}
+                onPress={() => { setSelectMode(v => !v); setSelectedFranchise(new Set()); setSelectedBulk(new Set()); }}
+                testID="toggle-select-mode"
+              >
+                <MaterialCommunityIcons name={selectMode ? 'checkbox-marked' : 'checkbox-blank-outline'} size={14} color={selectMode ? T.cardDark : T.text} />
+                <Text style={[s.selectModeT, selectMode && { color: T.cardDark }]}>{selectMode ? 'SELECT MODE · DONE' : 'MULTI-SELECT'}</Text>
+              </TouchableOpacity>
+              {selectMode && (selectedFranchise.size + selectedBulk.size) > 0 ? (
+                <>
+                  <Text style={s.selectCountT}>{selectedFranchise.size + selectedBulk.size} selected</Text>
+                  <TouchableOpacity style={[s.bulkBtn, { backgroundColor: T.green }]} onPress={() => {
+                    let ok = 0, fail = 0;
+                    selectedFranchise.forEach(id => { const r = acceptFranchiseOffer(id); if (r.error) fail++; else ok++; });
+                    selectedBulk.forEach(id => { const r = acceptBulkCatalogOffer(id); if (r.error) fail++; else ok++; });
+                    uiAlert('Bulk Accept', `Closed ${ok} deal${ok !== 1 ? 's' : ''}${fail ? ` · ${fail} skipped` : ''}.`);
+                    setSelectedFranchise(new Set()); setSelectedBulk(new Set());
+                  }} testID="multi-accept">
+                    <Text style={s.bulkBtnT}>ACCEPT SEL</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.bulkBtn, { backgroundColor: '#E84545' }]} onPress={() => {
+                    selectedFranchise.forEach(id => rejectFranchiseOffer(id));
+                    selectedBulk.forEach(id => rejectBulkCatalogOffer(id));
+                    const n = selectedFranchise.size + selectedBulk.size;
+                    uiAlert('Bulk Reject', `Rejected ${n} deal${n !== 1 ? 's' : ''}.`);
+                    setSelectedFranchise(new Set()); setSelectedBulk(new Set());
+                  }} testID="multi-reject">
+                    <Text style={[s.bulkBtnT, { color: T.text }]}>REJECT SEL</Text>
+                  </TouchableOpacity>
+                </>
+              ) : null}
+            </View>
+          ) : null}
           {franchiseOffers.length > 0 && <SectionHeader title="Franchise Trade Offers" />}
           {franchiseOffers.length > 1 ? (
             <BulkActionBar
@@ -127,8 +167,18 @@ export default function OffersScreen() {
             const myActor = playerActorOf(o);
             const aiAwaiting = o.lastActor !== myActor;
             return (
-              <TouchableOpacity key={o.id} style={[s.card, { borderColor: o.kind === 'buy' ? T.yellow : T.green }]} onPress={() => setActiveFranchiseId(o.id)} testID={`fo-${o.id}`}>
-                <MaterialCommunityIcons name={o.kind === 'buy' ? 'cart' : 'cash-multiple'} size={32} color={o.kind === 'buy' ? T.yellow : T.green} />
+              <TouchableOpacity key={o.id} style={[s.card, { borderColor: o.kind === 'buy' ? T.yellow : T.green }, selectMode && selectedFranchise.has(o.id) && { borderColor: T.cyan, borderWidth: 3 }]} onPress={() => {
+                if (selectMode) {
+                  setSelectedFranchise(prev => { const n = new Set(prev); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n; });
+                } else {
+                  setActiveFranchiseId(o.id);
+                }
+              }} testID={`fo-${o.id}`}>
+                {selectMode ? (
+                  <MaterialCommunityIcons name={selectedFranchise.has(o.id) ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={selectedFranchise.has(o.id) ? T.cyan : T.textDim} />
+                ) : (
+                  <MaterialCommunityIcons name={o.kind === 'buy' ? 'cart' : 'cash-multiple'} size={32} color={o.kind === 'buy' ? T.yellow : T.green} />
+                )}
                 <View style={{ flex: 1, paddingHorizontal: 10 }}>
                   <Text style={s.title}>{fr?.name || '—'}</Text>
                   <Text style={s.sub}>{o.kind === 'buy' ? `${other?.name} wants to BUY` : `${other?.name} interested · YOU sell`} · ${o.priceB.toFixed(2)}B {aiAwaiting ? '· counter-offered' : '· awaiting their reply'}</Text>
@@ -179,8 +229,18 @@ export default function OffersScreen() {
             }
             const iconName = kind === 'future_releases' ? 'movie-roll' : kind === 'franchise_bulk' ? 'star-circle' : 'package-variant';
             return (
-              <TouchableOpacity key={o.id} style={[s.card, { borderColor: T.magenta }]} onPress={() => setActiveBulkId(o.id)} testID={`bco-${o.id}`}>
-                <MaterialCommunityIcons name={iconName as any} size={32} color={T.magenta} />
+              <TouchableOpacity key={o.id} style={[s.card, { borderColor: T.magenta }, selectMode && selectedBulk.has(o.id) && { borderColor: T.cyan, borderWidth: 3 }]} onPress={() => {
+                if (selectMode) {
+                  setSelectedBulk(prev => { const n = new Set(prev); n.has(o.id) ? n.delete(o.id) : n.add(o.id); return n; });
+                } else {
+                  setActiveBulkId(o.id);
+                }
+              }} testID={`bco-${o.id}`}>
+                {selectMode ? (
+                  <MaterialCommunityIcons name={selectedBulk.has(o.id) ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={selectedBulk.has(o.id) ? T.cyan : T.textDim} />
+                ) : (
+                  <MaterialCommunityIcons name={iconName as any} size={32} color={T.magenta} />
+                )}
                 <View style={{ flex: 1, paddingHorizontal: 10 }}>
                   <Text style={s.title} numberOfLines={2}>{label}</Text>
                   <Text style={s.sub}>{detail ? `${detail} · ` : ''}{other?.name} · {o.years}yr · ${o.priceB.toFixed(2)}B</Text>
@@ -596,4 +656,9 @@ const s = StyleSheet.create({
   bulkBarLbl: { color: T.textDim, fontSize: 12, fontWeight: '800' },
   bulkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: T.border },
   bulkBtnT: { color: T.cardDark, fontWeight: '900', fontSize: 11, letterSpacing: 0.4 },
+  // V39 — Multi-select mode bar
+  selectModeBar: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10, flexWrap: 'wrap' },
+  selectModeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 2, borderColor: T.border, backgroundColor: T.cardDark },
+  selectModeT: { color: T.text, fontSize: 12, fontWeight: '900' },
+  selectCountT: { color: T.cyan, fontSize: 12, fontWeight: '800' },
 });

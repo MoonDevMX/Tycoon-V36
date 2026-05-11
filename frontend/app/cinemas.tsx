@@ -423,10 +423,8 @@ export default function CinemasScreen() {
             ) : (
               <>
                 <View style={{ flexDirection: 'row', gap: 6, marginVertical: 6, flexWrap: 'wrap' }}>
-                  <TouchableOpacity style={[s.licenseBtn, { flex: 1, minWidth: 140 }]} onPress={openSchedOwned} testID="bulk-license-owned-btn">
-                    <MaterialCommunityIcons name="filmstrip" size={16} color={T.cardDark} />
-                    <Text style={s.licenseBtnTxt}>BULK SCHEDULE</Text>
-                  </TouchableOpacity>
+                  {/* V39 — BULK SCHEDULE button removed. Movies in player-owned cinemas now auto-sync
+                      with chain release dates (see tickAutoSyncOwnedCinemaRuns in sim.ts). */}
                   <TouchableOpacity
                     style={[s.licenseBtn, { flex: 1, minWidth: 140, backgroundColor: T.magenta }]}
                     onPress={() => {

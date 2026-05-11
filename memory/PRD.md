@@ -1,6 +1,45 @@
 # Movie Tycoon — V39 PRD (cumulative)
 
-## Latest session (V39 iter-1)
+## Latest session (V39 iter-2)
+
+### Continuation of the V39 iter-1 talent rebalance — shipped this round
+
+**Deals & Offers UX — feature-complete for the P0 spam scenario**
+- `app/offers.tsx` gained a **MULTI-SELECT** toggle. Tapping it switches the cards to checkbox mode; user picks any combination of franchise trade offers and bulk catalog offers, then taps **ACCEPT SEL** / **REJECT SEL** to act on the batch.
+- The **Accept All** / **Reject All** per-section bars from iter-1 remain.
+- Catalog packs already show actual movie titles on the card (iter-1).
+
+**Owned-cinema scheduling now auto-syncs with chain runs (P1 #7)**
+- `app/cinemas.tsx`: the "BULK SCHEDULE" button on owned cinemas is removed.
+- `src/game/sim.ts → scheduleMovieInCinemas`: when the player locks a chain release for a movie, the same movie is now auto-slotted (`scheduledReleases`) into ALL player-owned cinemas at the same `fromWeek/fromYear` (6-week run). No manual step needed.
+- Existing `scheduleMoviesInOwnedCinemas` sim function is retained for backwards compat; nothing calls the removed button anymore.
+
+**More "alive world" AI dynamics appended to `sim.ts`**
+- `tickAIExternalIPAttaching` — Rivals (~2.5%/wk each, max 4 active licenses each) license a hot external IP (`popularity ≥ 50`) from the existing licensor pool, pay the upfront fee, optionally take EXCLUSIVE rights (~18% chance), and post 📚 news. Stored as standard `ownedIPLicenses` rows, so the existing UI surfaces them under "Rival Studios → IP". Cash actually moves.
+- `tickAIRivalCrossovers` — Cash-rich rivals occasionally (~1.2%/wk) license another studio's hot franchise (`popularity ≥ 55`) for a crossover, paying a popularity-scaled fee. Money is credited to the franchise owner (player or rival), relationship nudged +3, news posts 🎬. Player is paid in real time when their franchise is the target.
+- Wired both into the `tickAIWorldDynamics` master wrapper after the V38 dynamics.
+
+**Streaming tier gating — already implemented, verified**
+- `recomputeStreamingSubs` (data.ts:658–747) already routes subscribers per tier using `movieTierAccess`, `isExclusive`, `exclusiveMovieIds`, and `tier.isExclusive`. The accessible-fraction multiplier (0.2–1.0) means tiers with no catalog draw far fewer subscribers. Removed from open items.
+
+### Deferred (explicitly NOT shipped this session)
+Per the user's directive to be "extra ultra careful, especially with UI", the following items remain open. Each requires more than surgical edits or has explicit cross-cutting risk.
+
+- **TV licensing per-network refactor (V38 handoff P0 #3)** — touches `tvNetworks`, `tvNetworkDeals`, `setChannelProgramming`. High blast radius on existing channel programming flows.
+- **Bulk movie licensing keyboard top-N (P1 #4)** — needs a new "select N movies from your catalog" UI flow which doesn't exist today; the current publish-offer entry points (movie page / franchise page / future-releases) don't expose a per-movie picker.
+- **TV Network Manager auto-deals (P1 #5)** — needs proposal queue + UI, mirroring Cinema Manager.
+- **Cinema Manager outbound for owned cinemas (P1 #6)** — same shape, needs proposal queue + UI.
+- **TV Series cast/crew negotiation parity (P1 #8)** — requires a new `signNegotiatedTVContract` sim action + an inline negotiation overlay inside `create-series.tsx`. Estimated 2 sessions per handoff.
+- **Tech debt: split sim.ts (~5350 lines) and cinemas.tsx (~1545 lines)** — explicitly deferred; the user said do not risk breaking the UI.
+
+### Files touched this iteration
+- `src/game/sim.ts` — `scheduleMovieInCinemas` (owned-cinema auto-sync); appended `tickAIExternalIPAttaching` + `tickAIRivalCrossovers`; wired both into `tickAIWorldDynamics`.
+- `app/offers.tsx` — multi-select state, toggle bar, per-card checkbox/highlight, batch accept/reject, new styles.
+- `app/cinemas.tsx` — removed BULK SCHEDULE button.
+
+---
+
+## Earlier session (V39 iter-1)
 
 ### Talent pool audit & rebalance (per user request)
 User asked to confirm the talent pool keeps a healthy stream of young newcomers each year and that veteran talent retires in the 70–85 age window. Simulated 50 in-game years with the V38 implementation and found:
@@ -18,10 +57,6 @@ User asked to confirm the talent pool keeps a healthy stream of young newcomers 
 ### Deals & Offers UX (P0 from V38 handoff)
 - **Accept All / Reject All bar** added at the top of the Franchise Trade Offers section and the Bulk Catalog & License Offers section whenever there are 2+ pending. Sequential calls use `stateRef.current` so each accept sees the latest state.
 - **Offer card subject details** — bulk-catalog "catalog" packs now display the first 1–2 actual movie titles on the card (e.g., "Galaxy Riders, Iron Veil +3 more · 5-title pack") instead of just "5-title catalog pack". Franchise-bulk and future-releases labels were already informative.
-
-### Files touched this session
-- `src/game/sim.ts` — `ageAndRetireTalents` + annual top-up block
-- `app/offers.tsx` — `BulkActionBar` component + section integration + improved catalog label
 
 ---
 

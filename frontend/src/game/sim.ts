@@ -3733,7 +3733,16 @@ export function scheduleMovieInCinemas(state: GameState, movieId: string, chainI
   };
   // Replace any existing schedule for this movie
   const cinemaCalendar = [...(state.cinemaCalendar || []).filter(s => s.movieId !== movieId), item];
-  return { state: { ...state, cinemaCalendar } };
+  // V39 — Auto-sync owned cinemas to the same release week. The "Bulk Schedule" UI button was
+  // removed; movies now play in ALL player-owned cinemas on the same date as the chain run.
+  let ownedCinemas = state.ownedCinemas || [];
+  if (ownedCinemas.length > 0) {
+    ownedCinemas = ownedCinemas.map(c => {
+      const run = { id: uid('ocr_'), movieId, fromWeek: targetWeek, fromYear: targetYear, weeksToShow: 6 };
+      return { ...c, scheduledReleases: [...(c.scheduledReleases || []).filter(r => r.movieId !== movieId), run] };
+    });
+  }
+  return { state: { ...state, cinemaCalendar, ownedCinemas } };
 }
 
 export function unscheduleMovieFromCinemas(state: GameState, movieId: string): { state: GameState } {
@@ -5240,5 +5249,99 @@ export function tickAIWorldDynamics(state: GameState): GameState {
   s = tickAIRivalTVSeries(s);
   s = tickTVNetworksLicenseAI(s);
   s = tickAIExclusivity(s);
+  // V39 — Additional world-alive dynamics
+  s = tickAIExternalIPAttaching(s);
+  s = tickAIRivalCrossovers(s);
   return s;
+}
+
+// V39 — AI rivals occasionally license a hot external IP from an external licensor.
+// Adds an OwnedIPLicense entry tagged to the rival, deducts cash from rival, posts news 📚.
+export function tickAIExternalIPAttaching(state: GameState): GameState {
+  const ips = state.externalIPs || [];
+  const licensors = state.externalLicensors || [];
+  if (ips.length === 0 || licensors.length === 0) return state;
+  let s = state;
+  let news = [...s.newsLog];
+  let owned = [...(s.ownedIPLicenses || [])];
+  let rivals = s.rivals.slice();
+
+  s.rivals.forEach((rival, ri) => {
+    // Each rival has ~2.5% weekly chance to attach a new IP. Capped at 4 IP licenses active.
+    if (Math.random() > 0.025) return;
+    const activeForRival = owned.filter(o => o.studioId === rival.id && (o.expiresYear * WEEKS_PER_YEAR + o.expiresWeek) > (s.year * WEEKS_PER_YEAR + s.week));
+    if (activeForRival.length >= 4) return;
+    // Pick a popular IP not currently exclusively-licensed to someone else
+    const candidates = ips.filter(ip => {
+      if (ip.exclusiveLicenseeStudioId && ip.exclusiveLicenseeStudioId !== rival.id) return false;
+      // Don't re-license what rival already has
+      if (activeForRival.some(o => o.ipId === ip.id)) return false;
+      return ip.popularity >= 50;
+    });
+    if (candidates.length === 0) return;
+    const ip = pick(candidates);
+    const lic = licensors.find(l => l.id === ip.licensorId);
+    if (!lic) return;
+    // Quote a rough license deal (IP popularity-weighted)
+    const feeM = +(8 + ip.popularity * 0.35 + Math.random() * 10).toFixed(1);
+    const feeB = feeM / 1000;
+    if (rival.cash < feeB) return;
+    const years = randInt(3, 6);
+    const packs = randInt(1, 3);
+    const exclusivity = Math.random() < 0.18;
+    const license: any = {
+      id: uid('oip_'), ipId: ip.id, studioId: rival.id,
+      feePaidM: feeM, boPercent: randInt(3, 8), merchPercent: randInt(5, 12),
+      signedWeek: s.week, signedYear: s.year,
+      expiresWeek: s.week, expiresYear: s.year + years,
+      packs, packsUsed: 0, exclusivity, sublicensable: false,
+    };
+    owned.push(license);
+    rivals = rivals.map(rv => rv.id === rival.id ? { ...rv, cash: +(rv.cash - feeB).toFixed(3) } : rv);
+    // If exclusive, lock the IP
+    const updIps = (s.externalIPs || []).map(x => x.id === ip.id ? { ...x, exclusiveLicenseeStudioId: exclusivity ? rival.id : x.exclusiveLicenseeStudioId } : x);
+    s = { ...s, externalIPs: updIps };
+    news = [{ week: s.week, year: s.year, text: `📚 ${rival.name} licenses "${ip.name}" from ${lic.name} ($${feeM.toFixed(1)}M / ${years}y${exclusivity ? ' EXCLUSIVE' : ''}).` }, ...news];
+    void ri;
+  });
+  return { ...s, rivals, ownedIPLicenses: owned, newsLog: news.slice(0, 400) };
+}
+
+// V39 — AI rivals occasionally do CROSSOVERS with another studio's franchise.
+// They pay a licensing fee to the franchise owner, create the crossover movie next time
+// rival decides to greenlight (we just credit the owner here; news log shows the deal).
+export function tickAIRivalCrossovers(state: GameState): GameState {
+  const franchises = state.franchises || [];
+  if (franchises.length < 2) return state;
+  let s = state;
+  let news = [...s.newsLog];
+  let rivals = s.rivals.slice();
+  let player = s.player;
+
+  s.rivals.forEach(rival => {
+    // ~1.2% weekly chance per rival
+    if (Math.random() > 0.012) return;
+    if (rival.cash < 0.05) return;
+    // Cash-rich rivals (>$2B) crossover with hot franchises owned by other studios.
+    const ownFranchises = franchises.filter(f => f.studioId === rival.id);
+    const otherFranchises = franchises.filter(f => f.studioId !== rival.id && f.popularity >= 55);
+    if (ownFranchises.length === 0 || otherFranchises.length === 0) return;
+    const myFr = pick(ownFranchises);
+    const theirFr = pick(otherFranchises);
+    // Crossover license fee: scaled by other franchise's popularity
+    const feeM = +(15 + theirFr.popularity * 0.4 + Math.random() * 12).toFixed(1);
+    const feeB = feeM / 1000;
+    if (rival.cash < feeB) return;
+    // Credit the owner of theirFr
+    if (theirFr.studioId === player.id) {
+      player = { ...player, cash: +(player.cash + feeB).toFixed(3) };
+    } else {
+      rivals = rivals.map(rv => rv.id === theirFr.studioId ? { ...rv, cash: +(rv.cash + feeB).toFixed(3) } : rv);
+    }
+    rivals = rivals.map(rv => rv.id === rival.id ? { ...rv, cash: +(rv.cash - feeB).toFixed(3) } : rv);
+    const ownerName = theirFr.studioId === player.id ? player.name : (rivals.find(rv => rv.id === theirFr.studioId)?.name || '?');
+    news = [{ week: s.week, year: s.year, text: `🎬 ${rival.name} licenses ${theirFr.name} from ${ownerName} for a ${myFr.name} crossover ($${feeM.toFixed(1)}M).` }, ...news];
+    nudgeRelInPlace(s.relationships || {}, rival.id, theirFr.studioId, +3);
+  });
+  return { ...s, player, rivals, newsLog: news.slice(0, 400) };
 }
