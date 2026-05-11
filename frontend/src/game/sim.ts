@@ -4818,3 +4818,94 @@ export function cancelTVSeries(state: GameState, seriesId: string): { state: Gam
   }, ...(state.newsLog || [])].slice(0, 100);
   return { state: { ...state, player, talents, tvSeries, newsLog } };
 }
+
+
+// V38 — Broadcast a bulk-license offer to MANY rival studios in a single state transaction.
+// Fixes the silent-killer race condition where a UI loop calling proposeBulkCatalogLicense
+// multiple times in one event handler reads a stale stateRef and only persists the last call.
+// Also writes a visible news headline so the player sees their offer was published.
+export function broadcastBulkCatalogLicense(
+  state: GameState,
+  args: {
+    targetStudioIds: string[];
+    priceB: number;
+    years: number;
+    dealKind: 'catalog' | 'future_releases' | 'franchise_bulk';
+    franchiseId?: string;
+    movieIds?: string[];
+    futureMovieCount?: number;
+    exclusivity?: boolean;
+    tierIds?: string[];
+  }
+): { state: GameState; created: number; accepted: number; counters: number; rejected: number; error?: string } {
+  const playerId = state.player.id;
+  if (args.years < 1 || args.years > 10) {
+    return { state, created: 0, accepted: 0, counters: 0, rejected: 0, error: 'Years must be 1–10.' };
+  }
+  if (!args.targetStudioIds || args.targetStudioIds.length === 0) {
+    return { state, created: 0, accepted: 0, counters: 0, rejected: 0, error: 'No targets.' };
+  }
+  if (args.priceB <= 0) {
+    return { state, created: 0, accepted: 0, counters: 0, rejected: 0, error: 'Set a price.' };
+  }
+
+  let s: GameState = state;
+  let created = 0, accepted = 0, counters = 0, rejected = 0;
+  const accNames: string[] = [];
+  const rejNames: string[] = [];
+  const ctrNames: string[] = [];
+
+  for (const targetId of args.targetStudioIds) {
+    if (targetId === playerId) continue;
+    const rival = s.rivals.find(r => r.id === targetId);
+    if (!rival) continue;
+    // Attach the offer to the rival's primary streaming service (catalog/franchise_bulk).
+    const svc = (s.streamingServices || []).find(x => x.studioId === targetId);
+    if (!svc) continue;
+    const offer: BulkCatalogOffer = {
+      id: uid('bco_'),
+      fromStudioId: playerId,
+      toStudioId: targetId,
+      movieIds: (args.movieIds || []).slice(),
+      priceB: +args.priceB.toFixed(3),
+      years: args.years,
+      serviceId: svc.id,
+      exclusivity: !!args.exclusivity,
+      round: 0, maxRounds: 3,
+      lastActor: 'from',
+      status: 'pending',
+      createdWeek: s.week, createdYear: s.year,
+      history: [{ actor: 'from', priceB: +args.priceB.toFixed(3), week: s.week, year: s.year }],
+      dealKind: args.dealKind,
+      franchiseId: args.franchiseId,
+      futureMovieCount: args.futureMovieCount,
+      tierIds: args.tierIds && args.tierIds.length ? [...args.tierIds] : undefined,
+      message: 'Player published license offer',
+    };
+    s = { ...s, bulkCatalogOffers: [...(s.bulkCatalogOffers || []), offer] };
+    created++;
+    const r = resolveBulkCatalogAi(s, offer.id);
+    s = r.state;
+    const post = (s.bulkCatalogOffers || []).find(o => o.id === offer.id);
+    if (post) {
+      if (post.status === 'accepted') { accepted++; accNames.push(rival.name); }
+      else if (post.status === 'rejected') { rejected++; rejNames.push(rival.name); }
+      else { counters++; ctrNames.push(rival.name); }
+    }
+  }
+
+  // Compose news entries describing the broadcast outcome.
+  const subject = args.dealKind === 'franchise_bulk' && args.franchiseId
+    ? (s.franchises.find(f => f.id === args.franchiseId)?.name || 'franchise')
+    : args.dealKind === 'future_releases'
+      ? `${args.futureMovieCount || 0} future releases`
+      : `${(args.movieIds || []).length}-title catalog`;
+  const headTxt = `📢 ${state.player.name} published a ${args.years}-yr license offer for "${subject}" at $${args.priceB.toFixed(2)}B to ${created} rival${created === 1 ? '' : 's'}.`;
+  const news: { week: number; year: number; text: string }[] = [{ week: s.week, year: s.year, text: headTxt }];
+  if (accNames.length) news.push({ week: s.week, year: s.year, text: `✅ Accepted by: ${accNames.join(', ')}.` });
+  if (ctrNames.length) news.push({ week: s.week, year: s.year, text: `↔️ Countered by: ${ctrNames.join(', ')}. Check Deals & Offers.` });
+  if (rejNames.length) news.push({ week: s.week, year: s.year, text: `❌ Passed: ${rejNames.join(', ')}.` });
+  s = { ...s, newsLog: [...news, ...s.newsLog].slice(0, 100) };
+
+  return { state: s, created, accepted, counters, rejected };
+}

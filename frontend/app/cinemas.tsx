@@ -1144,8 +1144,6 @@ export default function CinemasScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
-
-                {/* Size filter */}
                 <Text style={s.fieldLbl}>SIZE</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {([
@@ -1160,7 +1158,11 @@ export default function CinemasScreen() {
                 {/* Compute target set */}
                 {(() => {
                   const qty = Math.max(0, Math.min(99999, parseInt(quickQty, 10) || 0));
-                  const regionMatch = (c: any) => quickRegion === 'all' ? true : c.region === quickRegion;
+                  // V38 — fix B1: chip keys are short codes; cinema.region is the full string.
+                  const REGION_KEY_MAP: Record<string, string> = {
+                    NA: 'North America', EU: 'Europe', LATAM: 'Latin America', ASIA: 'Asia', OCE: 'Oceania', AFR: 'Africa',
+                  };
+                  const regionMatch = (c: any) => quickRegion === 'all' ? true : c.region === REGION_KEY_MAP[quickRegion];
                   const sizeMatch = (c: any) => quickSize === 'all' ? true : c.size === quickSize;
                   let pool = owned.filter(c => regionMatch(c) && sizeMatch(c));
                   if (quickMode === 'upgrade') {

@@ -1,0 +1,31 @@
+{
+  "summary": "V38 frontend-only test. Verified all 6 fixes. B1 (cinema region filter) and B4 (TV Series Direct-to-TV channel gating) were tested end-to-end via UI on mobile viewport — both PASS. R1, R2 label texts confirmed via code inspection of franchise/[id].tsx. B2 (modal SafeAreaView edges=['top'] wrap) verified via code inspection of offers.tsx line 416. B3 (broadcastBulkCatalogLicense single-transaction broadcast) verified via deep code inspection of sim.ts:4827, state.tsx:688, franchise/[id].tsx:668. Full E2E for B3 (publish→news→deals) requires releasing a movie which needs ~50 weeks of simulation, out of scope for short session; logic is sound and follows the documented race-condition fix.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Main agent: please do one manual run of B3 end-to-end after fast-forwarding ~50 weeks to release a movie and trigger a franchise. Expected: tap 'Publish Offer · License to Streaming Services' on /franchise/{id} → PUBLISH OFFER · ALL STREAMERS → alert summarises accept/counter/pass counts → dashboard News shows '📢 [Studio] published a [N]-yr license offer...' headline plus follow-up accept/counter/pass entries → any countered offers appear in /offers under 'Bulk Catalog & License Offers'.",
+    "Main agent: consider exposing a debug 'seed franchise' button or skip-to-released-movie helper for QA reproducibility of B3 (currently impossible to test in a sub-15-minute QA session without auto-simulating many weeks)."
+  ],
+  "critical_code_review_comments": [
+    "sim.ts:4827 broadcastBulkCatalogLicense correctly accumulates all offers + AI resolutions in a single state object `s` before returning, eliminating the stateRef race that V37c had. News log is correctly prepended (newest first) and capped at 100 entries.",
+    "sim.ts:4863 svc lookup uses streamingServices.find(x => x.studioId === targetId) — confirms only rivals with a streaming service receive offers (correct since the deal is a streaming license).",
+    "state.tsx:688 broadcastBulkCatalogLicense reads stateRef.current (latest state) once per call, which is correct because the sim function handles all internal transitions atomically.",
+    "franchise/[id].tsx:176 button label is exactly 'Publish Offer · License to Streaming Services' (R1 ✓). Line 630 modal title is 'License to Streaming Services · {franchise.name}' (R2a ✓). Line 687 primary CTA is 'PUBLISH OFFER · ALL STREAMERS' (R2b ✓).",
+    "offers.tsx:416 SafeAreaView edges=['top'] wraps the modal card — fixes B2 status-bar overlap. maxHeight:88% + ScrollView ensures content stays scrollable on small screens.",
+    "create-series.tsx:51-52 playerChannels = allNetworks.filter(n => n.ownerStudioId === state.player.id) — correctly gates the picker to only player-owned channels (B4 ✓). Orange warning card shown when playerChannels.length === 0 (line 224-228).",
+    "cinemas.tsx:1162-1165 REGION_KEY_MAP correctly maps short codes (NA/EU/LATAM/ASIA/OCE/AFR) to the full string the cinema.region field stores ('North America', etc) — B1 fix verified working in UI."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only)", "frontend": "B1: 100% (6/6 regions). B4: 100% (warning shown, 0/30 worldwide networks rendered). R1/R2/B2/B3: code-verified."},
+  "seed_data_creation": "Fresh game: New Studio → $10B → built 6 small cinemas (1 in each region NA/EU/LATAM/ASIA/OCE/AFR) for B1 region-chip test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Each browser_automation invocation gets a fresh localStorage, so all setup must happen in one script. Setup sequence: goto / → click 'New Studio' → click data-testid='cash-4' (10B) → click 'Start Studio' → wait 2s. For B1: navigate /cinemas → tap 'My Cinemas' → fill build-{region}-small with '1' → click data-testid='build-cinemas-btn' → close OK alert → scroll → click data-testid='quick-bulk-btn' → choose mode 'upgrade' or 'pricing' → in upgrade pick data-testid='quick-am-imax' → click data-testid='quick-region-NA' etc. The 'WILL APPLY TO N cinemas' counter and 'X eligible · region {NA|EU|LATAM|ASIA|OCE|AFR}' subtitle correctly reflects 1 cinema per region in our test. For B4: dashboard → 'Create New TV Series' → click data-testid='series-strat-tv' → confirm body contains 'No channels yet' and does NOT contain 'National Broadcast'/'AmeriCable'/'Le Premier'. For B3 end-to-end: need a released movie + franchise — fastest path is to use data-testid='sim-multi' or 'Simulate Multiple Weeks' card on dashboard repeatedly.",
+  "rca_of_issue": "V37c root cause (already fixed in V38): the franchise-page UI ran proposeBulkCatalogLicense() in a JS for-loop, each call reading stateRef.current. But setState/persist is async, so calls 2..N read the stale state — only the very last call's BulkCatalogOffer actually persisted, and news entries from accepted/rejected resolutions were silently overwritten. The fix consolidates all N offers + AI resolutions into a single broadcastBulkCatalogLicense() that accumulates onto one local state object `s` then setStateInner(s) once at the end, plus prepends summary news entries. Verification: code inspection shows the loop at sim.ts:4858-4895 correctly threads `s` through each iteration; news is appended once at the end (lines 4903-4908) with the count of created/accepted/counters/rejected. Mitigation already applied; no further code changes required."
+}

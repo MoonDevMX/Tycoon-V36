@@ -12,7 +12,7 @@ import { uiAlert } from '../../src/ui/ui-alert';
 export default function FranchiseDetail() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, proposeFranchiseTrade, acceptFranchiseOffer, counterFranchiseOffer, rejectFranchiseOffer, quoteFranchiseValue, quoteFranchiseBulkLicense, proposeBulkCatalogLicense, acceptBulkCatalogOffer, counterBulkCatalogOffer, rejectBulkCatalogOffer, quoteFranchiseBulkValueB, addMovieToStreaming } = useGame();
+  const { state, proposeFranchiseTrade, acceptFranchiseOffer, counterFranchiseOffer, rejectFranchiseOffer, quoteFranchiseValue, quoteFranchiseBulkLicense, proposeBulkCatalogLicense, acceptBulkCatalogOffer, counterBulkCatalogOffer, rejectBulkCatalogOffer, quoteFranchiseBulkValueB, addMovieToStreaming, broadcastBulkCatalogLicense } = useGame();
   const [tradeOpen, setTradeOpen] = useState(false);
   const [activeTradeId, setActiveTradeId] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -173,7 +173,7 @@ export default function FranchiseDetail() {
                 testID="franchise-offer-rivals-btn"
               >
                 <MaterialCommunityIcons name="bullhorn" size={18} color={T.cardDark} />
-                <Text style={s.actionTxt}>License to Rival Streamers</Text>
+                <Text style={s.actionTxt}>Publish Offer · License to Streaming Services</Text>
               </TouchableOpacity>
             </View>
           </>
@@ -627,8 +627,8 @@ export default function FranchiseDetail() {
               <SafeAreaView edges={['top']} style={{ width: '100%' }}>
                 <View style={[fs.modalCard, { maxHeight: '88%' }]}>
                   <ScrollView contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
-                    <Text style={fs.modalTitle}>Open-Market Offer · {franchise.name}</Text>
-                    <Text style={fs.modalSub}>Broadcast a bulk-license offer to ALL {rivalSvcs.length} rival streaming services ({releasedCount} released films + future releases for the term). Any interested service can negotiate or bid.</Text>
+                    <Text style={fs.modalTitle}>License to Streaming Services · {franchise.name}</Text>
+                    <Text style={fs.modalSub}>Publish a license offer to ALL {rivalSvcs.length} rival streaming services ({releasedCount} released films + future releases for the term). They'll see it in Deals & Offers and either accept, counter, or pass.</Text>
 
                     <Text style={fs.fieldLbl}>YEARS (1–10)</Text>
                     <TextInput value={offerRivalYears} onChangeText={(v) => { const nv = v.replace(/[^0-9]/g, ''); setOfferRivalYears(nv); const f = quoteFranchiseBulkValueB(franchise.id, parseInt(nv || '0', 10) || 0); setOfferRivalPrice(f.toFixed(2)); }} keyboardType="numeric" maxLength={2} style={fs.inp} testID="offer-rival-years" />
@@ -663,32 +663,28 @@ export default function FranchiseDetail() {
                         if (rivalSvcs.length === 0) { uiAlert('No rivals', 'No rival streaming services available.'); return; }
                         if (yrs < 1 || yrs > 10) { uiAlert('Invalid', 'Years must be 1–10.'); return; }
                         if (priceB <= 0) { uiAlert('Invalid', 'Set a price.'); return; }
-                        // Broadcast: create one franchise_bulk offer per rival owner studio (one per studio, not per service)
-                        const seenOwners = new Set<string>();
-                        let sent = 0;
-                        for (const sv of rivalSvcs) {
-                          if (seenOwners.has(sv.studioId)) continue;
-                          seenOwners.add(sv.studioId);
-                          const r = proposeBulkCatalogLicense({
-                            fromRivalStudioId: state.player.id,
-                            toRivalStudioId: sv.studioId,
-                            movieIds: [],
-                            priceB,
-                            years: yrs,
-                            serviceId: sv.id,
-                            dealKind: 'franchise_bulk',
-                            franchiseId: franchise.id,
-                            exclusivity: offerRivalExclusive,
-                          } as any);
-                          if (!r.error) sent += 1;
-                        }
+                        // V38 — single-transaction broadcast: avoids stateRef race that ate offers in V37c.
+                        const targetIds = Array.from(new Set(rivalSvcs.map(sv => sv.studioId)));
+                        const r = broadcastBulkCatalogLicense({
+                          targetStudioIds: targetIds,
+                          priceB,
+                          years: yrs,
+                          dealKind: 'franchise_bulk',
+                          franchiseId: franchise.id,
+                          exclusivity: offerRivalExclusive,
+                        });
                         setOfferRivalOpen(false);
-                        uiAlert('Open market sent ✓', `${sent} rival studio${sent !== 1 ? 's' : ''} will respond within a few weeks. Check Deals & Offers.`);
+                        if (r.error) { uiAlert('Publish Failed', r.error); return; }
+                        const lines: string[] = [];
+                        if (r.accepted) lines.push(`${r.accepted} accepted ✓`);
+                        if (r.counters) lines.push(`${r.counters} countered — see Deals & Offers`);
+                        if (r.rejected) lines.push(`${r.rejected} passed`);
+                        uiAlert('Offer Published ✓', `Sent to ${r.created} rival${r.created === 1 ? '' : 's'}.\n${lines.join(' · ')}`);
                       }}
                       testID="offer-rival-send"
                     >
                       <MaterialCommunityIcons name="bullhorn" size={18} color={T.cardDark} />
-                      <Text style={fs.signTxt}>BROADCAST TO ALL RIVAL STREAMERS</Text>
+                      <Text style={fs.signTxt}>PUBLISH OFFER · ALL STREAMERS</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={fs.cancelBtn} onPress={() => setOfferRivalOpen(false)}>
                       <Text style={fs.cancelTxt}>Cancel</Text>

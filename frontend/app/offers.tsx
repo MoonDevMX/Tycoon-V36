@@ -413,8 +413,9 @@ export default function OffersScreen() {
           if (!movie || !svc) return <View />;
           return (
             <View style={s.modalBg}>
-              <View style={s.modalCard}>
-                <ScrollView>
+              <SafeAreaView edges={['top']} style={{ width: '100%' }}>
+                <View style={[s.modalCard, { maxHeight: '88%' }]}>
+                  <ScrollView contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
                   <View style={{ alignItems: 'center' }}>
                     <IconTile icon={movie.iconKey} color={movie.iconBg} size={80} />
                     <Text style={s.modalTitle}>{movie.title}</Text>
@@ -459,6 +460,7 @@ export default function OffersScreen() {
                   </TouchableOpacity>
                 </ScrollView>
               </View>
+              </SafeAreaView>
             </View>
           );
         })() : <View />}

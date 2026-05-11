@@ -46,7 +46,10 @@ export default function CreateSeriesScreen() {
   if (!state) return null;
   const playerFranchises = state.franchises.filter(f => f.studioId === state.player.id);
   const playerSvcs = (state.streamingServices || []).filter(sv => sv.studioId === state.player.id);
+  // V38 — fix B4: Direct-to-TV can only air on YOUR OWN TV channels (must launch one first).
+  // To license a series to external networks, use the series detail page after creation.
   const allNetworks = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED;
+  const playerChannels = allNetworks.filter(n => (n as any).ownerStudioId === state.player.id);
   const targetSvc = playerSvcs.find(sv => sv.id === streamSvcId);
 
   // V36 — Available talents filter (must own them or have no contract, and be available)
@@ -214,14 +217,24 @@ export default function CreateSeriesScreen() {
 
         {(strategy === 'tv' || strategy === 'hybrid') && (
           <View style={s.subPanel}>
-            <Text style={s.subLbl}>TV NETWORK</Text>
-            <View style={s.rowWrap}>
-              {allNetworks.map(n => (
-                <TouchableOpacity key={n.id} style={[s.chip, networkId === n.id && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setNetworkId(n.id)} testID={`series-net-${n.id}`}>
-                  <Text style={[s.chipTxt, networkId === n.id && { color: T.cardDark }]}>{n.name} · {n.kind === 'premium' ? 'Premium' : n.kind === 'cable' ? 'Cable' : 'Public'}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <Text style={s.subLbl}>TV NETWORK · YOUR CHANNELS</Text>
+            <Text style={{ color: T.textDim, fontSize: 12, marginBottom: 8, fontStyle: 'italic' }}>
+              Direct-to-TV airs the series on a channel you own. To license to external networks or streaming services after release, use the series detail page. Cable carriage deals determine how many viewers see your channel.
+            </Text>
+            {playerChannels.length === 0 ? (
+              <View style={{ backgroundColor: T.cardDark, padding: 12, borderRadius: 8, borderWidth: 1.5, borderColor: T.orange }}>
+                <Text style={{ color: T.orange, fontWeight: '800', marginBottom: 4 }}>No channels yet</Text>
+                <Text style={{ color: T.textDim, fontSize: 12 }}>Launch a TV channel from the TV Networks page before creating a Direct-to-TV series.</Text>
+              </View>
+            ) : (
+              <View style={s.rowWrap}>
+                {playerChannels.map(n => (
+                  <TouchableOpacity key={n.id} style={[s.chip, networkId === n.id && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setNetworkId(n.id)} testID={`series-net-${n.id}`}>
+                    <Text style={[s.chipTxt, networkId === n.id && { color: T.cardDark }]}>{n.name} · {n.kind === 'premium' ? 'Premium' : n.kind === 'cable' ? 'Cable' : 'Public'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
         )}
 
