@@ -1,0 +1,33 @@
+{
+  "summary": "Frontend-only test of V37c. CRITICAL: Pricing mode in Quick Bulk modal crashed with red-screen 'TICKET_PRICE_SPECS is not defined' because constants weren't imported in cinemas.tsx. Fixed the import; re-tested — Pricing mode now works end-to-end: 3 chips render (Upgrade/Rename/Pricing), preset rows (ticket/food/merch) show correctly, 'Pick at least one preset' warning appears/disappears correctly, APPLY persists ticketPriceLevel='premium' to all 5 LATAM cinemas. Franchise broadcast (fair value + exclusive toggle) verified via code inspection — full UI run requires releasing a movie which was out of scope for this short session.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "cinemas.tsx (Quick Bulk modal · Pricing mode)",
+        "issue": "RED SCREEN: Clicking 'Pricing' mode chip threw 'TICKET_PRICE_SPECS is not defined' (and FOOD_SPECS / MERCH_SPECS). Constants existed in src/game/sim.ts but were never imported into app/cinemas.tsx. T1 applied the import fix; verified the entire pricing flow works now.",
+        "testID": "quick-mode-pricing",
+        "priority": "CRITICAL (fixed by T1)"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Main agent: review T1's import fix in /app/frontend/app/cinemas.tsx line 11 (added TICKET_PRICE_SPECS, FOOD_SPECS, MERCH_SPECS to existing sim.ts import). It is a one-line cleanup; consider co-locating these alongside AMENITY_SPECS in tests/E2E to prevent regression.",
+    "Manual verification still needed for the franchise broadcast flow (License to Rival Streamers): create a movie, tick 12w to release, navigate /franchise/{id}, open modal, confirm fair value > $0, toggle EXCLUSIVE → price *1.25, BROADCAST → /offers shows franchise_bulk offer with player as fromStudioId. Code paths inspected look correct (quoteFranchiseBulkValueB used directly, exclusivity passed through to proposeBulkCatalogLicense)."
+  ],
+  "critical_code_review_comments": [
+    "cinemas.tsx is now 1547 lines — well over the 700-line guideline. Strongly recommend splitting per-tab subcomponents (Deals/Manager/MyCinemas/QuickBulkModal/SupplierModal) into separate files.",
+    "Many testIDs for the build inputs use the raw region name like 'build-latin-america-small' (multi-word). Consider 'build-LATAM-small' with stable region codes for clearer external testing."
+  ],
+  "updated_files": ["/app/frontend/app/cinemas.tsx (added imports: TICKET_PRICE_SPECS, FOOD_SPECS, MERCH_SPECS)"],
+  "success_rate": {"backend": "n/a (frontend-only)", "frontend": "Quick Bulk Pricing: 100% after fix. Franchise broadcast: not UI-tested (code-inspected only)."},
+  "seed_data_creation": "Fresh game state: New Studio → 10B → built 5 small cinemas in LATAM. No persistent seed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "After the import fix, Quick Bulk → Pricing → ticket=premium → APPLY persists correctly (verified via localStorage: all 5 cinemas had ticketPriceLevel='premium'). Browser-native alert() text doesn't appear in document.body.innerText on web, so use state inspection (localStorage 'mt-state' → ownedCinemas[].ticketPriceLevel) rather than asserting alert text. For franchise broadcast: the bug fixes are in src/game/sim.ts → quoteFranchiseBulkValueB (no longer delegating to license-quoter that errors for owned franchise); UI passes exclusivity:true when EXCLUSIVE toggle on. To test end-to-end, greenlight a $25M indie, set release strategy theatrical, tick '1 yr' once, then open /franchise/{auto-id}.",
+  "rca_of_issue": "Root cause of the red screen: V37c added a new 'Pricing' mode to cinemas.tsx referencing TICKET_PRICE_SPECS / FOOD_SPECS / MERCH_SPECS but failed to add these to the existing import statement from '../src/game/sim'. Only OWNED_CINEMA_SPECS and AMENITY_SPECS were imported. Repro: New game → /cinemas → My Cinemas → QUICK BULK → tap Pricing chip → red screen. Mitigation applied: extended import on line 11. Long-term: add a tsc --noEmit step or ESLint no-undef rule to CI to catch missing identifiers."
+}

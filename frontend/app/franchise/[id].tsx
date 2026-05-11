@@ -29,6 +29,8 @@ export default function FranchiseDetail() {
   const [offerRivalSvcId, setOfferRivalSvcId] = useState<string | null>(null);
   const [offerRivalYears, setOfferRivalYears] = useState('5');
   const [offerRivalPrice, setOfferRivalPrice] = useState('');
+  // V37b — exclusivity option on outbound franchise broadcast
+  const [offerRivalExclusive, setOfferRivalExclusive] = useState(false);
   if (!state) return null;
   const franchise = state.franchises.find(f => f.id === id);
   if (!franchise) return <View><Text>Not found</Text></View>;
@@ -637,8 +639,23 @@ export default function FranchiseDetail() {
                     <View style={fs.quoteBox}>
                       <Text style={fs.quoteLbl}>FAIR VALUE</Text>
                       <Text style={fs.quoteVal}>${fair.toFixed(2)}B</Text>
-                      <Text style={fs.quoteSub}>Asking ${priceB.toFixed(2)}B · {rivalSvcs.length} rival services will see this</Text>
+                      <Text style={fs.quoteSub}>Asking ${priceB.toFixed(2)}B · {rivalSvcs.length} rival services will see this{offerRivalExclusive ? ' · EXCLUSIVE (+25% premium expected)' : ''}</Text>
                     </View>
+
+                    {/* V37b — Exclusivity toggle */}
+                    <TouchableOpacity
+                      style={[fs.exclChip, offerRivalExclusive && { backgroundColor: T.yellow, borderColor: T.yellow }]}
+                      onPress={() => {
+                        const next = !offerRivalExclusive;
+                        setOfferRivalExclusive(next);
+                        const f = quoteFranchiseBulkValueB(franchise.id, yrs);
+                        setOfferRivalPrice((next ? f * 1.25 : f).toFixed(2));
+                      }}
+                      testID="offer-rival-exclusive"
+                    >
+                      <MaterialCommunityIcons name={offerRivalExclusive ? 'lock' : 'lock-open-variant'} size={18} color={offerRivalExclusive ? T.cardDark : T.yellow} />
+                      <Text style={[fs.exclTxt, offerRivalExclusive && { color: T.cardDark }]}>{offerRivalExclusive ? 'EXCLUSIVE — only one rival can win this catalog' : 'OPEN — any/all rivals can license'}</Text>
+                    </TouchableOpacity>
 
                     <TouchableOpacity
                       style={[fs.signBtn, { backgroundColor: T.magenta }]}
@@ -661,6 +678,7 @@ export default function FranchiseDetail() {
                             serviceId: sv.id,
                             dealKind: 'franchise_bulk',
                             franchiseId: franchise.id,
+                            exclusivity: offerRivalExclusive,
                           } as any);
                           if (!r.error) sent += 1;
                         }
@@ -799,6 +817,9 @@ const fs = StyleSheet.create({
   quoteSub: { color: T.textDim, fontSize: 11, marginTop: 2, textAlign: 'center' },
   signBtn: { flexDirection: 'row', backgroundColor: T.green, paddingVertical: 14, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 16, gap: 6, borderWidth: 2, borderColor: T.border },
   signTxt: { color: T.cardDark, fontWeight: '900' },
+  // V37b — exclusivity toggle
+  exclChip: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, borderWidth: 2, borderColor: T.yellow, backgroundColor: 'rgba(244, 208, 63, 0.08)' },
+  exclTxt: { color: T.yellow, fontWeight: '800', fontSize: 11, flex: 1 },
   cancelBtn: { paddingVertical: 12, alignItems: 'center' },
   cancelTxt: { color: T.textDim, fontWeight: '700' },
 });

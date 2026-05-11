@@ -2738,9 +2738,18 @@ export function quoteFutureReleasesValueB(state: GameState, rivalStudioId: strin
 
 // Fair-value estimator for franchise bulk license (returns $B). Mirrors quoteFranchiseBulkLicense/1000.
 export function quoteFranchiseBulkValueB(state: GameState, franchiseId: string, years: number): number {
-  const q = quoteFranchiseBulkLicense(state, { franchiseId, serviceId: '', years });
-  if (q.error) return 0;
-  return +(q.feeM / 1000).toFixed(3);
+  // V37 — Compute value regardless of ownership (player BUYING or SELLING this franchise).
+  // The inner quoteFranchiseBulkLicense errors if player owns it; we duplicate the math here for outbound.
+  const fr = state.franchises.find(f => f.id === franchiseId);
+  if (!fr) return 0;
+  if (years < 1 || years > 10) return 0;
+  const released = state.movies.filter(m => m.franchiseId === fr.id && m.status === 'released');
+  const recentBO = released.filter(m => (state.year - m.releaseYear) <= 5).reduce((a, b) => a + b.boxOffice, 0);
+  const popMult = 0.6 + (fr.popularity / 100) * 1.4;
+  const boMult = 1 + Math.min(3, recentBO / 5);
+  const filmMult = 0.6 + Math.min(3, released.length * 0.18);
+  const feeM = 60 * popMult * boMult * filmMult * (1 + (years - 1) * 0.22);
+  return +(feeM / 1000).toFixed(3);
 }
 
 function finalizeBulkCatalog(state: GameState, offerId: string): { state: GameState; error?: string } {

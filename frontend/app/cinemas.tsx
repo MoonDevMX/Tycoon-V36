@@ -8,7 +8,7 @@ import { T } from '../src/ui/theme';
 import { TopBar, NeonStat, SectionHeader } from '../src/ui/components';
 import { uiAlert } from '../src/ui/ui-alert';
 import { CINEMA_CHAINS, CINEMA_REGIONS, cinemaDealRange, WEEKS_PER_YEAR } from '../src/game/data';
-import { OWNED_CINEMA_SPECS, AMENITY_SPECS } from '../src/game/sim';
+import { OWNED_CINEMA_SPECS, AMENITY_SPECS, TICKET_PRICE_SPECS, FOOD_SPECS, MERCH_SPECS } from '../src/game/sim';
 import type { CinemaRegion, OwnedCinemaSize } from '../src/game/types';
 
 type Tab = 'deals' | 'manager' | 'mine' | 'calendar';
@@ -73,13 +73,17 @@ export default function CinemasScreen() {
 
   // NEW — QUICK BULK by quantity (no per-cinema tapping). Works on filtered subset.
   const [quickOpen, setQuickOpen] = useState(false);
-  const [quickMode, setQuickMode] = useState<'upgrade' | 'rename'>('upgrade');
+  const [quickMode, setQuickMode] = useState<'upgrade' | 'rename' | 'pricing'>('upgrade');
   const [quickQty, setQuickQty] = useState('50');
   const [quickRegion, setQuickRegion] = useState<'all' | 'NA' | 'EU' | 'LATAM' | 'ASIA' | 'OCE' | 'AFR'>('all');
   const [quickSize, setQuickSize] = useState<'all' | 'small' | 'medium' | 'large' | 'mega'>('all');
   const [quickAmenities, setQuickAmenities] = useState<{ imax: boolean; recliners: boolean; premiumConcessions: boolean }>({ imax: false, recliners: false, premiumConcessions: false });
   const [quickRenamePrefix, setQuickRenamePrefix] = useState('MoonPlex');
   const [quickRenameStart, setQuickRenameStart] = useState('1');
+  // V37c — Pricing mode bulk presets
+  const [quickTicket, setQuickTicket] = useState<'value' | 'standard' | 'premium' | null>(null);
+  const [quickFood, setQuickFood] = useState<'none' | 'basic' | 'premium' | 'gourmet' | null>(null);
+  const [quickMerch, setQuickMerch] = useState<'none' | 'basic' | 'premium' | null>(null);
 
   // NEW — Cinema Supplier Deal (blanket distribution: rival studio routes all theatrical releases into our cinemas)
   const [supplierOpen, setSupplierOpen] = useState(false);
@@ -1094,9 +1098,17 @@ export default function CinemasScreen() {
                     <MaterialCommunityIcons name="rename-box" size={14} color={quickMode === 'rename' ? T.cardDark : T.yellow} />
                     <Text style={[s.modeChipTxt, quickMode === 'rename' && { color: T.cardDark }]}>Rename</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.modeChip, quickMode === 'pricing' && { backgroundColor: T.magenta, borderColor: T.magenta }]}
+                    onPress={() => setQuickMode('pricing')}
+                    testID="quick-mode-pricing"
+                  >
+                    <MaterialCommunityIcons name="cash-multiple" size={14} color={quickMode === 'pricing' ? T.cardDark : T.magenta} />
+                    <Text style={[s.modeChipTxt, quickMode === 'pricing' && { color: T.cardDark }]}>Pricing</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={s.modalTitle}>Quick Bulk · {quickMode === 'upgrade' ? 'Upgrade' : 'Rename'} by Quantity</Text>
-                <Text style={s.modalSub}>No tapping required. Choose how many cinemas to {quickMode}, optionally filter by region or size, and we apply to the first N matching cinemas (oldest first).</Text>
+                <Text style={s.modalTitle}>Quick Bulk · {quickMode === 'upgrade' ? 'Upgrade' : quickMode === 'rename' ? 'Rename' : 'Pricing'} by Quantity</Text>
+                <Text style={s.modalSub}>No tapping required. Choose how many cinemas to apply changes to, optionally filter by region or size, and we apply to the first N matching cinemas (oldest first).</Text>
 
                 {/* Quantity input + presets */}
                 <Text style={s.fieldLbl}>HOW MANY CINEMAS</Text>
@@ -1157,6 +1169,13 @@ export default function CinemasScreen() {
                       const am = c.amenities || {};
                       return (quickAmenities.imax && !am.imax) || (quickAmenities.recliners && !am.recliners) || (quickAmenities.premiumConcessions && !am.premiumConcessions);
                     });
+                  } else if (quickMode === 'pricing') {
+                    // Only cinemas that DON'T already have the selected pricing levels (idempotent)
+                    pool = pool.filter(c => {
+                      return (quickTicket !== null && (c.ticketPriceLevel || 'standard') !== quickTicket)
+                        || (quickFood !== null && (c.foodLevel || 'basic') !== quickFood)
+                        || (quickMerch !== null && (c.merchLevel || 'none') !== quickMerch);
+                    });
                   }
                   const target = pool.slice(0, qty);
                   // Render appropriate body
@@ -1189,19 +1208,64 @@ export default function CinemasScreen() {
                             );
                           })}
                         </>
-                      ) : (
+                      ) : quickMode === 'rename' ? (
                         <>
                           <Text style={s.fieldLbl}>NAME PREFIX</Text>
                           <TextInput value={quickRenamePrefix} onChangeText={setQuickRenamePrefix} style={s.inp} maxLength={32} placeholder="MoonPlex" placeholderTextColor={T.textMute} testID="quick-rename-prefix" />
                           <Text style={s.fieldLbl}>START NUMBER</Text>
                           <TextInput value={quickRenameStart} onChangeText={(v) => setQuickRenameStart(v.replace(/[^0-9]/g, ''))} keyboardType="numeric" maxLength={5} style={s.inp} testID="quick-rename-start" />
                         </>
+                      ) : (
+                        <>
+                          {/* V37c — Pricing presets */}
+                          <Text style={s.fieldLbl}>TICKET PRICE (leave blank to skip)</Text>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {(['value', 'standard', 'premium'] as const).map(k => {
+                              const spec = TICKET_PRICE_SPECS[k];
+                              const on = quickTicket === k;
+                              return (
+                                <TouchableOpacity key={k} style={[s.modeChip, on && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setQuickTicket(on ? null : k)} testID={`quick-ticket-${k}`}>
+                                  <Text style={[s.modeChipTxt, on && { color: T.cardDark }]}>{spec.label} · ×{spec.revenueMult.toFixed(2)}</Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+
+                          <Text style={s.fieldLbl}>FOOD (leave blank to skip)</Text>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {(['none', 'basic', 'premium', 'gourmet'] as const).map(k => {
+                              const spec = FOOD_SPECS[k];
+                              const on = quickFood === k;
+                              return (
+                                <TouchableOpacity key={k} style={[s.modeChip, on && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setQuickFood(on ? null : k)} testID={`quick-food-${k}`}>
+                                  <Text style={[s.modeChipTxt, on && { color: T.cardDark }]}>{spec.label}{spec.weeklyOpex ? ` · +$${spec.weeklyOpex.toFixed(1)}M` : ''}</Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+
+                          <Text style={s.fieldLbl}>MERCH (leave blank to skip)</Text>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {(['none', 'basic', 'premium'] as const).map(k => {
+                              const spec = MERCH_SPECS[k];
+                              const on = quickMerch === k;
+                              return (
+                                <TouchableOpacity key={k} style={[s.modeChip, on && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => setQuickMerch(on ? null : k)} testID={`quick-merch-${k}`}>
+                                  <Text style={[s.modeChipTxt, on && { color: T.cardDark }]}>{spec.label}{spec.weeklyOpex ? ` · +$${spec.weeklyOpex.toFixed(1)}M` : ''}</Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+                          {(quickTicket === null && quickFood === null && quickMerch === null) ? (
+                            <Text style={[s.modalSub, { color: T.yellow, marginTop: 8 }]}>Pick at least one preset above to apply.</Text>
+                          ) : null}
+                        </>
                       )}
                       <View style={[s.quoteBox, { marginTop: 12 }]}>
                         <Text style={s.quoteLbl}>WILL APPLY TO</Text>
                         <Text style={s.quoteVal}>{target.length} cinema{target.length === 1 ? '' : 's'}</Text>
                         <Text style={s.quoteSub}>
-                          {pool.length} eligible {quickRegion !== 'all' ? `· region ${quickRegion} ` : ''}{quickSize !== 'all' ? `· ${quickSize} ` : ''}{quickMode === 'upgrade' ? '(filtered to those missing the chosen amenity)' : '(all matching cinemas)'}
+                          {pool.length} eligible {quickRegion !== 'all' ? `· region ${quickRegion} ` : ''}{quickSize !== 'all' ? `· ${quickSize} ` : ''}{quickMode === 'upgrade' ? '(filtered to those missing the chosen amenity)' : quickMode === 'pricing' ? '(filtered to those whose current preset differs)' : '(all matching cinemas)'}
                         </Text>
                       </View>
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
@@ -1209,7 +1273,7 @@ export default function CinemasScreen() {
                           <Text style={s.cancelTxt}>Cancel</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                          style={[s.signBtn, { flex: 1, backgroundColor: quickMode === 'upgrade' ? T.green : T.yellow }]}
+                          style={[s.signBtn, { flex: 1, backgroundColor: quickMode === 'upgrade' ? T.green : quickMode === 'rename' ? T.yellow : T.magenta }]}
                           onPress={() => {
                             if (target.length === 0) { uiAlert('Nothing to apply', 'No cinemas match the current filter.'); return; }
                             if (quickMode === 'upgrade') {
@@ -1222,18 +1286,32 @@ export default function CinemasScreen() {
                               }
                               setQuickOpen(false);
                               uiAlert('Quick Bulk Upgrade ✓', `${upgrades} amenity upgrade${upgrades === 1 ? '' : 's'} applied across ${target.length} cinemas.`);
-                            } else {
+                            } else if (quickMode === 'rename') {
                               const prefix = (quickRenamePrefix || 'MoonPlex').trim() || 'MoonPlex';
                               let n = parseInt(quickRenameStart, 10) || 1;
                               let renamed = 0;
                               for (const c of target) { renameOwnedCinema(c.id, `${prefix} #${n}`); n++; renamed++; }
                               setQuickOpen(false);
                               uiAlert('Quick Bulk Rename ✓', `Renamed ${renamed} cinemas ${prefix} #${parseInt(quickRenameStart, 10) || 1}…#${n - 1}.`);
+                            } else {
+                              // V37c — Pricing apply
+                              if (quickTicket === null && quickFood === null && quickMerch === null) { uiAlert('Pick a preset', 'Choose at least one ticket/food/merch preset to apply.'); return; }
+                              let applied = 0;
+                              for (const c of target) {
+                                const patch: any = {};
+                                if (quickTicket !== null) patch.ticketPriceLevel = quickTicket;
+                                if (quickFood !== null) patch.foodLevel = quickFood;
+                                if (quickMerch !== null) patch.merchLevel = quickMerch;
+                                setOwnedCinemaCustomization(c.id, patch);
+                                applied++;
+                              }
+                              setQuickOpen(false);
+                              uiAlert('Quick Bulk Pricing ✓', `Pricing applied across ${applied} cinemas${quickTicket ? ` · ticket: ${quickTicket}` : ''}${quickFood ? ` · food: ${quickFood}` : ''}${quickMerch ? ` · merch: ${quickMerch}` : ''}.`);
                             }
                           }}
                           testID="quick-apply"
                         >
-                          <MaterialCommunityIcons name={quickMode === 'upgrade' ? 'rocket-launch' : 'rename-box'} size={18} color={T.cardDark} />
+                          <MaterialCommunityIcons name={quickMode === 'upgrade' ? 'rocket-launch' : quickMode === 'rename' ? 'rename-box' : 'cash-multiple'} size={18} color={T.cardDark} />
                           <Text style={s.signTxt}>APPLY TO {target.length}</Text>
                         </TouchableOpacity>
                       </View>
