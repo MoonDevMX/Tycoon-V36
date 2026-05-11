@@ -23,10 +23,32 @@ Cloned & synced into `/app` on 2026-02-11.
 | "Offer to Rival Streamers" should mirror the External IP marketplace flow | `app/franchise/[id].tsx`, `app/movie/[id].tsx` | Both buttons now **redirect to `/external-ip`** with `tab=mine`, `listFranchiseId`/`listMovieId`, and `category=streaming` — re-using the existing listing/bid marketplace UX. Removed the custom open-market modal in franchise page. |
 | Cinemas — can't customize tickets, food, merch | `src/game/types.ts`, `src/game/sim.ts`, `src/game/state.tsx`, `app/cinemas.tsx` | Added `ticketPriceLevel` (value/standard/premium), `foodLevel` (none/basic/premium/gourmet), `merchLevel` (none/basic/premium) on `OwnedCinema`. New `setOwnedCinemaCustomization` action. Customization chips appear in the cog/edit cinema modal under **"TICKETS · FOOD · MERCH"** with per-level revenue multipliers and weekly opex (e.g. Gourmet food: ×1.22 revenue, +$0.32M/wk opex). Multipliers compose on top of existing IMAX/recliners/premium-concessions amenities. |
 
-## Phase 2 — Still Pending (TV Features)
-- **#3** TV Series creation in Movie Creator
-- **#6** TV Networks full system with regions / channel packs / audience split
-- **#8** TV release windows (0/4/8/12w)
+## Phase 1c — Feedback Iteration 2 (DONE)
+
+| Feedback | File | Fix |
+|----------|------|-----|
+| Bulk Licensing modal STILL broken (only films visible, no header/services) | `app/rivals.tsx` | **Re-architected the Catalog Pack modal as a full-screen modal** (`transparent={false}`, sticky `fsHeader` with X-close + title, single ScrollView body, no nested SafeAreaView clipping). All sections (Service picker, Tier Hierarchy, Years, Films, Quote, Sign) now scroll cleanly from top. |
+| Cinema chains disappeared — want **5 per region** including Cinépolis México | `src/game/data.ts` (`CINEMA_CHAINS`) | Expanded from 18 → **30 chains, 5 per region**. NA adds AMC Horizon, Cinemark North; EU adds UCI Continental, Pathé Lumière; LATAM adds Cinépolis México, Cinemark Brasil; Asia adds CGV Orient, SouthEast Reel; Oceania adds Event Oceania, Hoyts Pacific; Africa adds Skywalk Cape, Kilima Cinemas. |
+
+## Phase 2 — TV Networks (DONE)
+
+**#6** Full TV Networks system:
+- **Data**: 30 seeded networks (5 per region × 6 regions) split between Public / Cable / Premium kinds. Real-feel names (National Broadcast NA, AmeriCable, Apex Premium, Le Premier, CCTV World, NollyTV, etc.). (`src/game/data.ts` → `TV_NETWORKS_SEED`)
+- **Types**: `TVNetwork`, `TVNetworkDeal`, `TVChannelKind`, `TVNetworkRegion` (`src/game/types.ts`)
+- **Sim** (`src/game/sim.ts`):
+  - `ensureTVNetworks` (idempotent seeding into state)
+  - `quoteTVNetworkDeal` (fee scales with BO, subs, kind, reputation, years, exclusivity)
+  - `proposeTVNetworkDeal` (mirrors negotiation core: instant-accept within ±20% of fair value, else AI counter-offer)
+  - `acceptTVNetworkCounter` / `rejectTVNetworkCounter`
+  - `createPlayerTVChannel` ($0.10B public / $0.18B cable / $0.30B premium to launch own channel)
+  - `tickTVNetworks` — weekly: licensed-franchise popularity +0.05, all streaming services popularity −0.02 per active deal (audience split implemented)
+- **State actions** wired (`src/game/state.tsx`)
+- **UI**: New `/tv-networks` page (`app/tv-networks.tsx`) with 3 tabs (Networks, My Deals, My Channels), region & kind filters, full-screen License modal (same UX pattern as the fixed Catalog Pack), Launch Channel modal.
+- **Dashboard tile** added (TV Networks · 30 networks · active/pending counts)
+
+## Phase 2 — Remaining (TV Series creation #3, #8)
+- TV Series creation in Movie Creator with Prequels/Spinoffs/Sequels and Direct-TV / Direct-Streaming / Hybrid (0/4/8/12w) release flow is still pending. Type stub (`TVSeries`) is in place.
+- Will be next iteration.
 
 ## Architecture Notes
 - App is a **frontend-only Expo Router** game with state in `AsyncStorage` (via `src/game/state.tsx`)

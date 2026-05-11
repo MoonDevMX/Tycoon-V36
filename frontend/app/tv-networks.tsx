@@ -1,0 +1,374 @@
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal, TextInput, SafeAreaView, Alert } from 'react-native';
+import { router } from 'expo-router';
+import { useState, useMemo } from 'react';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useGame } from '../src/game/state';
+import { TV_NETWORKS_SEED } from '../src/game/data';
+import { T } from '../src/ui/theme';
+import { TopBar } from '../src/ui/components';
+import { uiAlert } from '../src/ui/ui-alert';
+import type { TVChannelKind, TVNetworkRegion } from '../src/game/types';
+
+const REGIONS: TVNetworkRegion[] = ['North America', 'Europe', 'Latin America', 'Asia', 'Oceania', 'Africa'];
+const KIND_LABEL: Record<TVChannelKind, string> = { public: 'Public', cable: 'Cable', premium: 'Premium' };
+const KIND_COLOR: Record<TVChannelKind, string> = { public: T.cyan, cable: T.yellow, premium: T.magenta };
+
+type Tab = 'networks' | 'deals' | 'mine';
+
+export default function TVNetworksScreen() {
+  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal } = useGame();
+  const [tab, setTab] = useState<Tab>('networks');
+  const [regionFilter, setRegionFilter] = useState<TVNetworkRegion | 'All'>('All');
+  const [kindFilter, setKindFilter] = useState<TVChannelKind | 'All'>('All');
+
+  const [dealNetId, setDealNetId] = useState<string | null>(null);
+  const [pickedMovieIds, setPickedMovieIds] = useState<string[]>([]);
+  const [years, setYears] = useState('3');
+  const [exclusivity, setExclusivity] = useState(false);
+  const [askingFee, setAskingFee] = useState('0.5');
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newRegion, setNewRegion] = useState<TVNetworkRegion>('North America');
+  const [newKind, setNewKind] = useState<TVChannelKind>('cable');
+
+  if (!state) return null;
+
+  // ensure seed
+  const networks = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED.map(n => ({ ...n })) as any;
+  const playerNets = networks.filter((n: any) => n.ownerStudioId === state.player.id);
+  const deals = state.tvNetworkDeals || [];
+  const myReleased = state.movies.filter(m => m.studioId === state.player.id && m.status === 'released');
+
+  const filtered = useMemo(() => networks.filter((n: any) => (regionFilter === 'All' || n.region === regionFilter) && (kindFilter === 'All' || n.kind === kindFilter) && !n.ownerStudioId), [networks, regionFilter, kindFilter]);
+
+  const openDealModal = (netId: string) => {
+    setDealNetId(netId);
+    setPickedMovieIds([]);
+    setYears('3');
+    setExclusivity(false);
+    setAskingFee('0.5');
+  };
+
+  const recomputeAsk = (mids: string[], yrs: number, excl: boolean) => {
+    if (!dealNetId || mids.length === 0 || yrs < 1) return;
+    const q = quoteTVNetworkDeal({ networkId: dealNetId, movieIds: mids, years: yrs, exclusivity: excl });
+    if (!q.error) setAskingFee(q.feeB.toFixed(2));
+  };
+
+  const submitDeal = () => {
+    if (!dealNetId) return;
+    const yrs = parseInt(years, 10) || 0;
+    const fee = parseFloat(askingFee) || 0;
+    if (pickedMovieIds.length === 0) { uiAlert('Pick films', 'Select at least one movie to license.'); return; }
+    if (yrs < 1 || yrs > 10) { uiAlert('Invalid term', 'Years must be 1–10.'); return; }
+    if (fee <= 0) { uiAlert('Invalid fee', 'Set an asking fee.'); return; }
+    const r = proposeTVNetworkDeal({ networkId: dealNetId, movieIds: pickedMovieIds, askingFeeB: fee, years: yrs, exclusivity });
+    if (r.error) { uiAlert('Failed', r.error); return; }
+    setDealNetId(null);
+    if (r.accepted) {
+      uiAlert('Deal signed ✓', `$${fee.toFixed(2)}B paid upfront. Franchise popularity will tick up weekly.`);
+    } else {
+      uiAlert('Counter received', `Network counter-offered $${r.counterFeeB?.toFixed(2)}B. Review in the Deals tab.`);
+    }
+  };
+
+  const submitCreate = () => {
+    if (!newName.trim()) { uiAlert('Name required', 'Pick a channel name.'); return; }
+    const r = createPlayerTVChannel({ name: newName.trim(), region: newRegion, kind: newKind });
+    if (r.error) { uiAlert('Cannot launch', r.error); return; }
+    setCreateOpen(false);
+    setNewName('');
+    uiAlert('Channel launched ✓', `Welcome to ${newName}. Start commissioning content!`);
+  };
+
+  return (
+    <View style={s.root}>
+      <TopBar title="TV Networks" onBack={() => router.back()} onHome={() => router.replace('/dashboard')} />
+
+      <View style={s.tabbar}>
+        {([
+          { k: 'networks' as Tab, label: 'Networks', icon: 'television-classic', badge: filtered.length },
+          { k: 'deals' as Tab, label: 'My Deals', icon: 'handshake', badge: deals.length },
+          { k: 'mine' as Tab, label: 'My Channels', icon: 'broadcast', badge: playerNets.length },
+        ]).map(t => (
+          <TouchableOpacity key={t.k} style={[s.tab, tab === t.k && s.tabActive]} onPress={() => setTab(t.k)} testID={`tv-tab-${t.k}`}>
+            <MaterialCommunityIcons name={t.icon as any} size={16} color={tab === t.k ? T.cardDark : T.text} />
+            <Text style={[s.tabTxt, tab === t.k && { color: T.cardDark }]}>{t.label}</Text>
+            <View style={[s.tabBadge, tab === t.k && { backgroundColor: T.cardDark }]}><Text style={[s.tabBadgeTxt, tab === t.k && { color: T.cyan }]}>{t.badge}</Text></View>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {tab === 'networks' && (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 80 }}>
+          <Text style={s.sectionHint}>License your released movies to TV networks. Premium pays more per sub; Public reaches more eyeballs. Active deals slowly boost franchise popularity but split audience away from streaming.</Text>
+
+          <Text style={s.filterLbl}>Region</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+            {(['All', ...REGIONS] as const).map(r => (
+              <TouchableOpacity key={r} style={[s.chip, regionFilter === r && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setRegionFilter(r as any)}>
+                <Text style={[s.chipTxt, regionFilter === r && { color: T.cardDark }]}>{r}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <Text style={s.filterLbl}>Kind</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+            {(['All', 'public', 'cable', 'premium'] as const).map(k => (
+              <TouchableOpacity key={k} style={[s.chip, kindFilter === k && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => setKindFilter(k as any)}>
+                <Text style={[s.chipTxt, kindFilter === k && { color: T.cardDark }]}>{k === 'All' ? 'All' : KIND_LABEL[k as TVChannelKind]}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <View style={{ marginTop: 12 }}>
+            {filtered.length === 0 ? (
+              <Text style={s.empty}>No networks match this filter.</Text>
+            ) : filtered.map((n: any) => (
+              <View key={n.id} style={s.netCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={[s.kindBadge, { backgroundColor: KIND_COLOR[n.kind as TVChannelKind] }]}>
+                    <Text style={s.kindBadgeTxt}>{KIND_LABEL[n.kind as TVChannelKind]}</Text>
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 8 }}>
+                    <Text style={s.netName}>{n.name}</Text>
+                    <Text style={s.netSub}>{n.region} · {n.subscribers}M subs · {n.reputation}/100 rep</Text>
+                  </View>
+                </View>
+                <TouchableOpacity style={s.dealBtn} onPress={() => openDealModal(n.id)} testID={`tv-deal-${n.id}`}>
+                  <MaterialCommunityIcons name="handshake" size={16} color={T.cardDark} />
+                  <Text style={s.dealBtnTxt}>License Content</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      )}
+
+      {tab === 'deals' && (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 80 }}>
+          {deals.length === 0 ? (
+            <Text style={s.empty}>No deals yet. Open a network in the Networks tab to license your content.</Text>
+          ) : deals.map(d => {
+            const net = networks.find((n: any) => n.id === d.networkId);
+            return (
+              <View key={d.id} style={s.dealCard}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={s.dealNetName}>{net?.name || 'Unknown Network'}</Text>
+                  <View style={[s.dealStatusPill, { backgroundColor: d.status === 'active' ? T.green : d.status === 'pending' ? T.yellow : T.textMute }]}>
+                    <Text style={s.dealStatusTxt}>{d.status.toUpperCase()}</Text>
+                  </View>
+                </View>
+                <Text style={s.dealMeta}>${d.feeB.toFixed(2)}B · {d.years}yr · {d.movieIds.length} films{d.exclusivity ? ' · exclusive' : ''}</Text>
+                {d.status === 'pending' ? (
+                  <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                    <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green }]} onPress={() => {
+                      const r = acceptTVNetworkCounter(d.id);
+                      if (r.error) uiAlert('Failed', r.error); else uiAlert('Accepted ✓', `$${d.feeB.toFixed(2)}B paid upfront.`);
+                    }} testID={`tv-accept-${d.id}`}>
+                      <Text style={s.smallBtnTxt}>ACCEPT COUNTER</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.red }]} onPress={() => rejectTVNetworkCounter(d.id)} testID={`tv-reject-${d.id}`}>
+                      <Text style={s.smallBtnTxt}>REJECT</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      {tab === 'mine' && (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 80 }}>
+          <TouchableOpacity style={[s.bigBtn, { backgroundColor: T.magenta }]} onPress={() => setCreateOpen(true)} testID="tv-create-channel">
+            <MaterialCommunityIcons name="plus-circle" size={18} color={T.cardDark} />
+            <Text style={s.bigBtnTxt}>LAUNCH NEW CHANNEL</Text>
+          </TouchableOpacity>
+          {playerNets.length === 0 ? (
+            <Text style={s.empty}>You don't own any channels yet. Launch one above to start broadcasting.</Text>
+          ) : playerNets.map((n: any) => (
+            <View key={n.id} style={s.netCard}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={[s.kindBadge, { backgroundColor: KIND_COLOR[n.kind as TVChannelKind] }]}>
+                  <Text style={s.kindBadgeTxt}>{KIND_LABEL[n.kind as TVChannelKind]}</Text>
+                </View>
+                <View style={{ flex: 1, marginLeft: 8 }}>
+                  <Text style={s.netName}>{n.name}</Text>
+                  <Text style={s.netSub}>{n.region} · {n.subscribers}M subs · {n.reputation}/100 rep</Text>
+                </View>
+              </View>
+              <Text style={s.netHint}>Owned channel — TV series creation & programming coming next.</Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+
+      {/* Deal modal — full-screen */}
+      <Modal visible={!!dealNetId} animationType="slide" onRequestClose={() => setDealNetId(null)}>
+        {dealNetId ? (() => {
+          const net = networks.find((n: any) => n.id === dealNetId);
+          if (!net) return null;
+          return (
+            <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }} edges={['top', 'bottom']}>
+              <View style={s.fsHeader}>
+                <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setDealNetId(null)} testID="tv-deal-close"><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+                <Text style={s.fsHeaderTitle} numberOfLines={1}>License to {net.name}</Text>
+                <View style={{ width: 40 }} />
+              </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+                <Text style={s.netSub}>{net.region} · {KIND_LABEL[net.kind as TVChannelKind]} · {net.subscribers}M subs · {net.reputation}/100 rep</Text>
+
+                <Text style={s.lbl}>YEARS (1–10)</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {[1, 3, 5, 7, 10].map(y => (
+                    <TouchableOpacity key={y} style={[s.chip, parseInt(years, 10) === y && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => { setYears(String(y)); recomputeAsk(pickedMovieIds, y, exclusivity); }} testID={`tv-years-${y}`}>
+                      <Text style={[s.chipTxt, parseInt(years, 10) === y && { color: T.cardDark }]}>{y}yr</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={s.lbl}>SELECT MOVIES ({pickedMovieIds.length} picked)</Text>
+                {myReleased.length === 0 ? (
+                  <Text style={s.empty}>You have no released movies to license.</Text>
+                ) : myReleased.map(m => {
+                  const selected = pickedMovieIds.includes(m.id);
+                  return (
+                    <TouchableOpacity key={m.id} style={[s.movieRow, selected && { borderColor: T.cyan, backgroundColor: 'rgba(60,207,231,0.12)' }]}
+                      onPress={() => {
+                        const nv = selected ? pickedMovieIds.filter(x => x !== m.id) : [...pickedMovieIds, m.id];
+                        setPickedMovieIds(nv);
+                        recomputeAsk(nv, parseInt(years, 10) || 3, exclusivity);
+                      }} testID={`tv-pick-${m.id}`}>
+                      <MaterialCommunityIcons name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={selected ? T.cyan : T.textMute} />
+                      <View style={{ flex: 1, marginLeft: 8 }}>
+                        <Text style={s.movieTxt} numberOfLines={1}>{m.title}</Text>
+                        <Text style={s.movieSub}>Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                <TouchableOpacity style={[s.exclRow, exclusivity && { backgroundColor: 'rgba(217,82,201,0.18)', borderColor: T.magenta }]}
+                  onPress={() => { const v = !exclusivity; setExclusivity(v); recomputeAsk(pickedMovieIds, parseInt(years, 10) || 3, v); }} testID="tv-exclusive">
+                  <MaterialCommunityIcons name={exclusivity ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={exclusivity ? T.magenta : T.textMute} />
+                  <Text style={{ color: T.text, marginLeft: 8, fontWeight: '700', fontSize: 12 }}>Exclusive (+50% fee, network locks out competitors)</Text>
+                </TouchableOpacity>
+
+                <Text style={s.lbl}>YOUR ASKING PRICE ($B)</Text>
+                <TextInput value={askingFee} onChangeText={(v) => setAskingFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={7} style={s.inp} testID="tv-fee-input" />
+                {pickedMovieIds.length > 0 && parseInt(years, 10) > 0 ? (() => {
+                  const q = quoteTVNetworkDeal({ networkId: dealNetId, movieIds: pickedMovieIds, years: parseInt(years, 10), exclusivity });
+                  return (
+                    <View style={s.quoteBox}>
+                      <Text style={s.quoteLbl}>FAIR VALUE</Text>
+                      <Text style={s.quoteVal}>${q.feeB.toFixed(2)}B</Text>
+                      <Text style={s.quoteSub}>Asking within ±20% will likely be accepted on the spot.</Text>
+                    </View>
+                  );
+                })() : null}
+
+                <TouchableOpacity style={s.submit} onPress={submitDeal} testID="tv-deal-submit">
+                  <MaterialCommunityIcons name="handshake" size={20} color={T.cardDark} />
+                  <Text style={s.submitTxt}>OPEN NEGOTIATION</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </SafeAreaView>
+          );
+        })() : null}
+      </Modal>
+
+      {/* Create channel modal */}
+      <Modal visible={createOpen} animationType="slide" onRequestClose={() => setCreateOpen(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }} edges={['top', 'bottom']}>
+          <View style={s.fsHeader}>
+            <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setCreateOpen(false)} testID="tv-create-close"><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+            <Text style={s.fsHeaderTitle}>Launch Channel</Text>
+            <View style={{ width: 40 }} />
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16 }}>
+            <Text style={s.lbl}>CHANNEL NAME</Text>
+            <TextInput value={newName} onChangeText={setNewName} placeholder="e.g. Apex Stories" placeholderTextColor={T.textMute} maxLength={32} style={s.inp} testID="tv-new-name" />
+
+            <Text style={s.lbl}>REGION</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {REGIONS.map(r => (
+                <TouchableOpacity key={r} style={[s.chip, newRegion === r && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setNewRegion(r)} testID={`tv-new-region-${r}`}>
+                  <Text style={[s.chipTxt, newRegion === r && { color: T.cardDark }]}>{r}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={s.lbl}>CHANNEL TYPE</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              {(['public', 'cable', 'premium'] as TVChannelKind[]).map(k => (
+                <TouchableOpacity key={k} style={[s.chip, newKind === k && { backgroundColor: KIND_COLOR[k], borderColor: KIND_COLOR[k] }]} onPress={() => setNewKind(k)} testID={`tv-new-kind-${k}`}>
+                  <Text style={[s.chipTxt, newKind === k && { color: T.cardDark }]}>{KIND_LABEL[k]} · ${k === 'premium' ? '0.30' : k === 'cable' ? '0.18' : '0.10'}B</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={s.quoteBox}>
+              <Text style={s.quoteLbl}>SETUP COST</Text>
+              <Text style={s.quoteVal}>${newKind === 'premium' ? '0.30' : newKind === 'cable' ? '0.18' : '0.10'}B</Text>
+              <Text style={s.quoteSub}>You'll have ${state.player.cash.toFixed(2)}B cash. {newKind === 'premium' ? 'Premium channels start small but pay best per-sub.' : newKind === 'cable' ? 'Cable balances reach and revenue.' : 'Public channels reach the widest audience.'}</Text>
+            </View>
+
+            <TouchableOpacity style={s.submit} onPress={submitCreate} testID="tv-create-submit">
+              <MaterialCommunityIcons name="broadcast" size={20} color={T.cardDark} />
+              <Text style={s.submitTxt}>LAUNCH CHANNEL</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: T.bg },
+  tabbar: { flexDirection: 'row', padding: 8, gap: 6, backgroundColor: T.cardDark },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: 8, backgroundColor: T.card },
+  tabActive: { backgroundColor: T.cyan },
+  tabTxt: { color: T.text, fontWeight: '900', fontSize: 11 },
+  tabBadge: { backgroundColor: T.cardDark, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8 },
+  tabBadgeTxt: { color: T.cyan, fontWeight: '900', fontSize: 10 },
+  sectionHint: { color: T.text, fontSize: 12, marginBottom: 10, lineHeight: 16 },
+  filterLbl: { color: T.text, fontWeight: '900', fontSize: 11, marginTop: 8 },
+  chip: { backgroundColor: T.cardDark, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1.5, borderColor: T.border },
+  chipTxt: { color: T.text, fontWeight: '800', fontSize: 11 },
+  empty: { color: T.text, opacity: 0.7, fontStyle: 'italic', marginTop: 20, textAlign: 'center' },
+  netCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: T.border },
+  kindBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  kindBadgeTxt: { color: T.cardDark, fontWeight: '900', fontSize: 10 },
+  netName: { color: T.text, fontWeight: '900', fontSize: 14 },
+  netSub: { color: T.textDim, fontSize: 11, marginTop: 2 },
+  netHint: { color: T.textDim, fontSize: 11, marginTop: 8, fontStyle: 'italic' },
+  dealBtn: { marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: T.green, paddingVertical: 8, borderRadius: 6 },
+  dealBtnTxt: { color: T.cardDark, fontWeight: '900', fontSize: 12 },
+  dealCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: T.border },
+  dealNetName: { color: T.text, fontWeight: '900', fontSize: 14 },
+  dealMeta: { color: T.textDim, fontSize: 11, marginTop: 4 },
+  dealStatusPill: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  dealStatusTxt: { color: T.cardDark, fontWeight: '900', fontSize: 10 },
+  smallBtn: { flex: 1, paddingVertical: 8, borderRadius: 6, alignItems: 'center' },
+  smallBtnTxt: { color: T.cardDark, fontWeight: '900', fontSize: 11 },
+  bigBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 14, borderRadius: 10, marginBottom: 12 },
+  bigBtnTxt: { color: T.cardDark, fontWeight: '900', fontSize: 14 },
+  fsHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.border, backgroundColor: T.cardDark },
+  fsHeaderBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  fsHeaderTitle: { flex: 1, color: T.text, fontWeight: '900', fontSize: 16, textAlign: 'center' },
+  lbl: { color: T.text, fontWeight: '900', fontSize: 11, marginTop: 14 },
+  inp: { backgroundColor: T.cardDark, color: T.text, padding: 10, borderRadius: 8, marginTop: 6, fontSize: 14, fontWeight: '700', borderWidth: 1, borderColor: T.border },
+  movieRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.cardDark, padding: 10, borderRadius: 8, marginTop: 6, borderWidth: 1, borderColor: T.border },
+  movieTxt: { color: T.text, fontWeight: '800', fontSize: 13 },
+  movieSub: { color: T.textDim, fontSize: 11, marginTop: 2 },
+  exclRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: T.border, backgroundColor: T.cardDark },
+  quoteBox: { backgroundColor: T.cardDark, padding: 12, borderRadius: 8, marginTop: 12, borderWidth: 1, borderColor: T.border },
+  quoteLbl: { color: T.textDim, fontSize: 10, fontWeight: '900' },
+  quoteVal: { color: T.green, fontSize: 22, fontWeight: '900', marginTop: 2 },
+  quoteSub: { color: T.textDim, fontSize: 11, marginTop: 4 },
+  submit: { marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: T.yellow, paddingVertical: 14, borderRadius: 10 },
+  submitTxt: { color: T.cardDark, fontWeight: '900', fontSize: 14 },
+});

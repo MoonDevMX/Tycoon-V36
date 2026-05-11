@@ -264,7 +264,7 @@ export default function Rivals() {
       </Modal>
 
       {/* Bulk Catalog Pack — pick movies modal (player chooses which rival catalog films to license) */}
-      <Modal visible={!!pickRivalId} transparent animationType="slide" onRequestClose={() => setPickRivalId(null)}>
+      <Modal visible={!!pickRivalId} transparent={false} animationType="slide" onRequestClose={() => setPickRivalId(null)}>
         {pickRivalId ? (() => {
           const rival = state.rivals.find(r => r.id === pickRivalId);
           if (!rival) return <View />;
@@ -278,11 +278,16 @@ export default function Rivals() {
           const pickTiersByPrice = pickSvc ? [...pickSvc.tiers].sort((a, b) => a.price - b.price) : [];
           const pickAllTiers = !pickSvc || pickTierIds.length === 0 || pickTierIds.length >= pickSvc.tiers.length;
           return (
-            <View style={s.modalBg}>
-              <SafeAreaView edges={['top']} style={{ width: '100%' }}>
-              <View style={[s.modalCard, { maxHeight: '88%' }]}>
-              <ScrollView contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
-                <Text style={s.modalTitle}>Catalog Pack — {rival.name}</Text>
+            <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }} edges={['top', 'bottom']}>
+              {/* Sticky header */}
+              <View style={s.fsHeader}>
+                <TouchableOpacity onPress={() => setPickRivalId(null)} style={s.fsHeaderBtn} testID="pick-close-btn">
+                  <MaterialCommunityIcons name="close" size={22} color={T.text} />
+                </TouchableOpacity>
+                <Text style={s.fsHeaderTitle} numberOfLines={1}>Catalog Pack — {rival.name}</Text>
+                <View style={{ width: 40 }} />
+              </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
                 <Text style={s.modalSub}>Pick films at least 2 years post-release. Price scales with selection size and term.</Text>
 
                 <Text style={s.fieldLbl}>YOUR STREAMING SERVICE</Text>
@@ -417,9 +422,7 @@ export default function Rivals() {
                   <Text style={s.cancelTxt}>Cancel</Text>
                 </TouchableOpacity>
               </ScrollView>
-              </View>
-              </SafeAreaView>
-            </View>
+            </SafeAreaView>
           );
         })() : <View />}
       </Modal>
@@ -518,6 +521,9 @@ const s = StyleSheet.create({
   activeBulkRow: { backgroundColor: T.green + '22', padding: 6, borderRadius: 6, marginTop: 4, borderLeftWidth: 3, borderLeftColor: T.green },
   activeBulkTxt: { color: T.text, fontSize: 11, fontWeight: '700' },
   modalBg: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', paddingHorizontal: 6 },
+  fsHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.border, backgroundColor: T.cardDark },
+  fsHeaderBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  fsHeaderTitle: { flex: 1, color: T.text, fontWeight: '900', fontSize: 16, textAlign: 'center' },
   modalCard: { backgroundColor: '#4d5058', padding: 18, borderRadius: 18, borderWidth: 3, borderColor: T.border },
   modalTitle: { color: T.text, fontSize: 22, fontWeight: '900' },
   modalSub: { color: T.textDim, fontSize: 12, marginTop: 4 },

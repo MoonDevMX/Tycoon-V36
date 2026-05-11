@@ -249,6 +249,20 @@ export default function Dashboard() {
             iconColor={T.magenta}
             testID="external-ip-btn"
           />
+          <GreyButton
+            label="TV Networks"
+            sublabel={(() => {
+              const deals = (state.tvNetworkDeals || []).filter(d => d.studioId === player.id);
+              const active = deals.filter(d => d.status === 'active').length;
+              const pending = deals.filter(d => d.status === 'pending').length;
+              return `30 networks · ${active} active · ${pending} pending`;
+            })()}
+            onPress={() => router.push('/tv-networks' as any)}
+            style={{ flex: 1 }}
+            icon="television-classic"
+            iconColor={T.cyan}
+            testID="tv-networks-btn"
+          />
         </View>
         <View style={{ paddingHorizontal: 12, marginTop: 6 }}>
           {(() => {

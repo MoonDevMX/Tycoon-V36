@@ -1,5 +1,5 @@
-import { GameState, Movie, Studio, Talent, Franchise, AudienceSegment, ColorTrait, DealType, Role, StreamingService, ReleaseStrategy, Genre, LicenseOffer, Festival, FestivalLot, CinemaDeal, CinemaRegion, FranchiseOffer, FranchiseOfferKind, BulkCatalogOffer, CinemaSupplierDeal } from './types';
-import { GENRE_ICON, RIVAL_NAMES, STUDIO_LOGOS, arcGenreFit, computeChemistryBonus, contractTerms, dealTerms, generateReviews, genFranchiseName, genPlot, genTalent, genTitleSubtitle, holidayFor, pick, randInt, uid, GENRES, WEEKS_PER_YEAR, COLORS, relKey, nudgeRelInPlace, defaultTiers, genServiceName, recomputeStreamingSubs, effectiveSkillFor, aiBudgetForRating, licenseDesirability, licenseOfferDialog, FESTIVAL_TEMPLATES, CINEMA_CHAINS, cinemaDealRange, cinemaStudioShareForWeek, seedExternalLicensors, quoteIPLicenseFee, ipBoostsForMovie } from './data';
+import { GameState, Movie, Studio, Talent, Franchise, AudienceSegment, ColorTrait, DealType, Role, StreamingService, ReleaseStrategy, Genre, LicenseOffer, Festival, FestivalLot, CinemaDeal, CinemaRegion, FranchiseOffer, FranchiseOfferKind, BulkCatalogOffer, CinemaSupplierDeal, TVNetwork, TVNetworkDeal, TVChannelKind, TVNetworkRegion } from './types';
+import { GENRE_ICON, RIVAL_NAMES, STUDIO_LOGOS, arcGenreFit, computeChemistryBonus, contractTerms, dealTerms, generateReviews, genFranchiseName, genPlot, genTalent, genTitleSubtitle, holidayFor, pick, randInt, uid, GENRES, WEEKS_PER_YEAR, COLORS, relKey, nudgeRelInPlace, defaultTiers, genServiceName, recomputeStreamingSubs, effectiveSkillFor, aiBudgetForRating, licenseDesirability, licenseOfferDialog, FESTIVAL_TEMPLATES, CINEMA_CHAINS, cinemaDealRange, cinemaStudioShareForWeek, seedExternalLicensors, quoteIPLicenseFee, ipBoostsForMovie, TV_NETWORKS_SEED } from './data';
 import { computeMarketingEfficiency, MARKETING_CHANNELS, ageWeightsForSegment } from './marketing';
 
 export const POST_PRODUCTION_COOLDOWN_WEEKS = 3;
@@ -2962,6 +2962,8 @@ export function tickWeek(state: GameState): GameState {
   s = tickOwnedCinemas(s);
   // NEW — Cinema Supplier Deals: process kickbacks + revenue routing from rival releases.
   s = tickCinemaSupplierDeals(s);
+  // V35 — TV Networks: weekly franchise-boost + streaming-popularity audience split.
+  s = tickTVNetworks(s);
   // V30 — Cinema Manager: every 4 weeks, scan for new deals to propose
   if (s.week % 4 === 0 && (s.cinemaProposals || []).length < 6) {
     s = generateCinemaProposals(s).state;
@@ -4061,3 +4063,130 @@ function tickCinemaSupplierDeals(state: GameState): GameState {
   return { ...state, player, rivals, cinemaSupplierDeals: updatedDeals, newsLog: news.slice(0, 100) };
 }
 
+
+
+// =====================================================================
+// V35 — TV NETWORKS SYSTEM
+// =====================================================================
+
+export function ensureTVNetworks(state: GameState): GameState {
+  if (state.tvNetworks && state.tvNetworks.length >= TV_NETWORKS_SEED.length) return state;
+  const existingIds = new Set((state.tvNetworks || []).map(n => n.id));
+  const seeded: TVNetwork[] = TV_NETWORKS_SEED.filter(n => !existingIds.has(n.id)).map(n => ({
+    id: n.id, name: n.name, region: n.region as TVNetworkRegion, kind: n.kind as TVChannelKind,
+    subscribers: n.subscribers, reputation: n.reputation,
+  }));
+  return { ...state, tvNetworks: [...(state.tvNetworks || []), ...seeded] };
+}
+
+export function quoteTVNetworkDeal(state: GameState, args: { networkId: string; movieIds: string[]; years: number; exclusivity?: boolean }): { feeB: number; error?: string; kindMult: number } {
+  const net = (state.tvNetworks || TV_NETWORKS_SEED.map(n => n as TVNetwork)).find(n => n.id === args.networkId);
+  if (!net) return { feeB: 0, error: 'Network not found.', kindMult: 0 };
+  const movies = state.movies.filter(m => args.movieIds.includes(m.id) && m.status === 'released');
+  if (movies.length === 0) return { feeB: 0, error: 'No eligible released movies selected.', kindMult: 0 };
+  const kindMult = net.kind === 'premium' ? 1.6 : net.kind === 'cable' ? 1.0 : 0.55;
+  const subsBoost = Math.log10(Math.max(1, net.subscribers)) / 2;
+  const repMult = 0.5 + (net.reputation / 100);
+  const boSum = movies.reduce((s, m) => s + Math.max(0.02, m.boxOffice), 0);
+  const yrsMult = 0.6 + Math.min(0.4, args.years * 0.05);
+  const exclMult = args.exclusivity ? 1.5 : 1.0;
+  const feeB = +(boSum * 0.08 * kindMult * (1 + subsBoost) * repMult * yrsMult * exclMult).toFixed(3);
+  return { feeB, kindMult };
+}
+
+export function proposeTVNetworkDeal(state: GameState, args: { networkId: string; movieIds: string[]; askingFeeB: number; years: number; exclusivity?: boolean }): { state: GameState; error?: string; dealId?: string; counterFeeB?: number; accepted?: boolean } {
+  const st0 = ensureTVNetworks(state);
+  const net = (st0.tvNetworks || []).find(n => n.id === args.networkId);
+  if (!net) return { state, error: 'Network not found.' };
+  if (args.movieIds.length === 0) return { state, error: 'Select at least one movie.' };
+  if (args.years < 1 || args.years > 10) return { state, error: 'Years must be 1–10.' };
+  const fair = quoteTVNetworkDeal(st0, { networkId: args.networkId, movieIds: args.movieIds, years: args.years, exclusivity: args.exclusivity }).feeB;
+  if (fair <= 0) return { state, error: 'No eligible movies.' };
+  const tolerance = 0.20;
+  const minAccept = +(fair * (1 - tolerance)).toFixed(3);
+  const maxAccept = +(fair * (1 + tolerance)).toFixed(3);
+  let counterFeeB: number | undefined;
+  let accepted = false;
+  let finalFee = args.askingFeeB;
+  if (args.askingFeeB <= maxAccept && args.askingFeeB >= minAccept) {
+    accepted = true;
+  } else if (args.askingFeeB > maxAccept) {
+    counterFeeB = +((maxAccept + fair) / 2).toFixed(3);
+    finalFee = counterFeeB;
+    accepted = false;
+  } else {
+    accepted = true;
+  }
+  if (!accepted) {
+    const dealId = uid('tvd');
+    const deal: TVNetworkDeal = {
+      id: dealId, networkId: net.id, studioId: state.player.id, movieIds: args.movieIds,
+      feeB: counterFeeB || args.askingFeeB, years: args.years, startWeek: state.week, startYear: state.year,
+      status: 'pending', exclusivity: !!args.exclusivity,
+    };
+    return { state: { ...st0, tvNetworkDeals: [...(st0.tvNetworkDeals || []), deal] }, dealId, counterFeeB, accepted: false };
+  }
+  const dealId = uid('tvd');
+  const deal: TVNetworkDeal = {
+    id: dealId, networkId: net.id, studioId: state.player.id, movieIds: args.movieIds,
+    feeB: finalFee, years: args.years, startWeek: state.week, startYear: state.year,
+    status: 'active', exclusivity: !!args.exclusivity,
+  };
+  const player = { ...state.player, cash: +(state.player.cash + finalFee).toFixed(3) };
+  const newsLog = [{
+    id: uid('news'), week: state.week, year: state.year, kind: 'license' as const,
+    title: `${net.name} licensed ${args.movieIds.length} film${args.movieIds.length !== 1 ? 's' : ''} from you`,
+    detail: `$${finalFee.toFixed(2)}B over ${args.years}yr${args.exclusivity ? ' (exclusive)' : ''}.`,
+    color: 'green' as const,
+  }, ...(state.newsLog || [])].slice(0, 100);
+  return { state: { ...st0, player, tvNetworkDeals: [...(st0.tvNetworkDeals || []), deal], newsLog }, dealId, accepted: true };
+}
+
+export function acceptTVNetworkCounter(state: GameState, dealId: string): { state: GameState; error?: string } {
+  const deal = (state.tvNetworkDeals || []).find(d => d.id === dealId);
+  if (!deal) return { state, error: 'Deal not found.' };
+  if (deal.status !== 'pending') return { state, error: 'Deal is not pending.' };
+  const player = { ...state.player, cash: +(state.player.cash + deal.feeB).toFixed(3) };
+  const tvNetworkDeals = (state.tvNetworkDeals || []).map(d => d.id === dealId ? { ...d, status: 'active' as const, startWeek: state.week, startYear: state.year } : d);
+  return { state: { ...state, player, tvNetworkDeals } };
+}
+
+export function rejectTVNetworkCounter(state: GameState, dealId: string): { state: GameState } {
+  const tvNetworkDeals = (state.tvNetworkDeals || []).filter(d => d.id !== dealId);
+  return { state: { ...state, tvNetworkDeals } };
+}
+
+export function createPlayerTVChannel(state: GameState, args: { name: string; region: TVNetworkRegion; kind: TVChannelKind; genreFocus?: string[] }): { state: GameState; error?: string; networkId?: string } {
+  const st0 = ensureTVNetworks(state);
+  if (!args.name.trim()) return { state, error: 'Channel needs a name.' };
+  const costB = args.kind === 'premium' ? 0.30 : args.kind === 'cable' ? 0.18 : 0.10;
+  if (state.player.cash < costB) return { state, error: `Need $${costB.toFixed(2)}B cash to launch.` };
+  const id = uid('tvn');
+  const seedSubs = args.kind === 'premium' ? 0.5 : args.kind === 'cable' ? 1.2 : 3.5;
+  const net: TVNetwork = {
+    id, name: args.name.trim(), region: args.region, kind: args.kind,
+    subscribers: +seedSubs.toFixed(1), reputation: 50, ownerStudioId: state.player.id,
+    genreFocus: args.genreFocus,
+  };
+  const player = { ...state.player, cash: +(state.player.cash - costB).toFixed(3) };
+  return { state: { ...st0, player, tvNetworks: [...(st0.tvNetworks || []), net] }, networkId: id };
+}
+
+export function tickTVNetworks(state: GameState): GameState {
+  if (!state.tvNetworkDeals || state.tvNetworkDeals.length === 0) return state;
+  const nowKey = state.year * WEEKS_PER_YEAR + state.week;
+  let franchises = [...state.franchises];
+  let streamingServices = [...(state.streamingServices || [])];
+  const updatedDeals = state.tvNetworkDeals.map(d => {
+    if (d.status !== 'active') return d;
+    const startKey = d.startYear * WEEKS_PER_YEAR + d.startWeek;
+    const endKey = startKey + d.years * WEEKS_PER_YEAR;
+    if (nowKey >= endKey) return { ...d, status: 'expired' as const };
+    const moviesInDeal = state.movies.filter(m => d.movieIds.includes(m.id));
+    const fids = new Set(moviesInDeal.map(m => m.franchiseId).filter(Boolean) as string[]);
+    franchises = franchises.map(f => fids.has(f.id) ? { ...f, popularity: Math.min(100, +(f.popularity + 0.05).toFixed(2)) } : f);
+    streamingServices = streamingServices.map(sv => ({ ...sv, popularity: Math.max(20, +((sv.popularity ?? 50) - 0.02).toFixed(2)) }));
+    return d;
+  });
+  return { ...state, tvNetworkDeals: updatedDeals, franchises, streamingServices };
+}

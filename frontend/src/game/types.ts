@@ -286,6 +286,10 @@ export interface GameState {
   ownedCinemas?: OwnedCinema[];
   // V32+V30 — Cinema Supplier Deals: rival studios route ALL their traditional/hybrid releases into the player's owned cinemas (revenue share)
   cinemaSupplierDeals?: CinemaSupplierDeal[];
+  // V35 — TV Networks
+  tvNetworks?: TVNetwork[];          // catalog of all networks (seeded + player-created)
+  tvNetworkDeals?: TVNetworkDeal[];  // active/pending licensing deals
+  tvSeries?: TVSeries[];             // TV series the player has created
 }
 
 // Cinema Supplier Deal — long-running blanket distribution agreement where a rival studio
@@ -582,3 +586,55 @@ export interface LicenseOffer {
   round: number;           // 1 = initial offer, 2 = AI counter after player counter
   playerCounterFeeM?: number;
 }
+
+// V35 — TV Networks: regional channels that license movies/series; affect streaming audience split.
+export type TVChannelKind = 'public' | 'cable' | 'premium';
+export type TVNetworkRegion = 'North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa';
+
+export interface TVNetwork {
+  id: string;
+  name: string;
+  region: TVNetworkRegion;
+  kind: TVChannelKind;       // public, cable, premium
+  subscribers: number;       // approx subscribers (millions)
+  reputation: number;        // 0-100 (drives bid quality)
+  ownerStudioId?: string;    // undefined = neutral AI network; equals player.id if user created
+  genreFocus?: string[];     // optional genre tags
+}
+
+// A deal between a studio/movie owner and a TV network for licensed content.
+export interface TVNetworkDeal {
+  id: string;
+  networkId: string;
+  studioId: string;          // owner of the licensed IP
+  movieIds: string[];        // movies licensed (TV series support coming later)
+  feeB: number;              // upfront license fee paid to studio
+  years: number;             // term length
+  startWeek: number;
+  startYear: number;
+  status: 'pending' | 'active' | 'expired';
+  exclusivity?: boolean;
+  // Once active: weekly franchise-popularity boost for the studio, weekly streaming-popularity hit for everyone (audience split)
+}
+
+// V35 — TV Series (per-season aggregate). Stub for now; full system in next iteration.
+export type TVReleaseStrategy = 'tv' | 'streaming' | 'hybrid';
+export interface TVSeries {
+  id: string;
+  title: string;
+  studioId: string;
+  franchiseId?: string;
+  brand?: 'sequel' | 'prequel' | 'spinoff' | 'original';
+  status: 'in_production' | 'released' | 'cancelled';
+  releaseYear: number;
+  releaseWeek: number;
+  releaseStrategy: TVReleaseStrategy;
+  // streaming target (for 'streaming' or 'hybrid')
+  streamingTargetServiceId?: string;
+  streamingTargetTierIds?: string[];
+  streamingWindowWeeks?: number;     // 0 day-and-date, 4, 8, 12
+  // tv target (for 'tv' or 'hybrid')
+  tvNetworkId?: string;
+  seasons: { number: number; episodes: number; budgetM: number; avgScore?: number; renewed?: boolean }[];
+}
+

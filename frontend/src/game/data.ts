@@ -801,31 +801,84 @@ export const FESTIVAL_TEMPLATES: FestivalTemplate[] = [
 export const CINEMA_REGIONS: ('North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa')[] = [
   'North America', 'Europe', 'Latin America', 'Asia', 'Oceania', 'Africa',
 ];
-export const CINEMA_CHAINS: { id: string; name: string; region: 'North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa'; theaters: number; reputation: number }[] = [
-  // NA
-  { id: 'cc_regal_legacy',     name: 'Regal Legacy',      region: 'North America', theaters: 6800, reputation: 85 },
-  { id: 'cc_americinemas',     name: 'AmeriCinemas',      region: 'North America', theaters: 4200, reputation: 72 },
-  { id: 'cc_sunbelt',          name: 'Sunbelt Screens',   region: 'North America', theaters: 2400, reputation: 55 },
+
+// V35 — TV Networks: 5 per region × 6 regions = 30 seeded networks.
+export const TV_NETWORKS_SEED: { id: string; name: string; region: 'North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa'; kind: 'public' | 'cable' | 'premium'; subscribers: number; reputation: number }[] = [
+  // North America
+  { id: 'tv_nbn',           name: 'National Broadcast NA',  region: 'North America', kind: 'public',  subscribers: 78, reputation: 76 },
+  { id: 'tv_americable',    name: 'AmeriCable',             region: 'North America', kind: 'cable',   subscribers: 42, reputation: 70 },
+  { id: 'tv_horizon_tv',    name: 'Horizon TV',             region: 'North America', kind: 'cable',   subscribers: 30, reputation: 65 },
+  { id: 'tv_apex_premium',  name: 'Apex Premium',           region: 'North America', kind: 'premium', subscribers: 18, reputation: 88 },
+  { id: 'tv_blackbox',      name: 'BlackBox',               region: 'North America', kind: 'premium', subscribers: 12, reputation: 84 },
   // Europe
-  { id: 'cc_europa',           name: 'Europa Movieplex',  region: 'Europe',        theaters: 5100, reputation: 80 },
-  { id: 'cc_odeon_star',       name: 'Odeon-Star',        region: 'Europe',        theaters: 3300, reputation: 70 },
-  { id: 'cc_nordic',           name: 'Nordic Screens',    region: 'Europe',        theaters: 1800, reputation: 58 },
-  // LATAM
-  { id: 'cc_cinepolis',        name: 'Cinépolis Sur',     region: 'Latin America', theaters: 4700, reputation: 78 },
-  { id: 'cc_cinecolombia',     name: 'Cinecolombia Red',  region: 'Latin America', theaters: 2200, reputation: 65 },
-  { id: 'cc_cineaustral',      name: 'CineAustral',       region: 'Latin America', theaters: 1400, reputation: 50 },
+  { id: 'tv_euro1',         name: 'Euro One',               region: 'Europe',        kind: 'public',  subscribers: 65, reputation: 78 },
+  { id: 'tv_continentale',  name: 'Continentale',           region: 'Europe',        kind: 'cable',   subscribers: 38, reputation: 72 },
+  { id: 'tv_skystar',       name: 'SkyStar',                region: 'Europe',        kind: 'cable',   subscribers: 26, reputation: 68 },
+  { id: 'tv_le_premier',    name: 'Le Premier',             region: 'Europe',        kind: 'premium', subscribers: 14, reputation: 86 },
+  { id: 'tv_nordica',       name: 'Nordica HD',             region: 'Europe',        kind: 'premium', subscribers:  9, reputation: 80 },
+  // Latin America
+  { id: 'tv_televisa',      name: 'Telemundo Sur',          region: 'Latin America', kind: 'public',  subscribers: 88, reputation: 80 },
+  { id: 'tv_globotv',       name: 'GloboTV',                region: 'Latin America', kind: 'public',  subscribers: 64, reputation: 78 },
+  { id: 'tv_caracol',       name: 'Caracol Cable',          region: 'Latin America', kind: 'cable',   subscribers: 28, reputation: 66 },
+  { id: 'tv_premium_sur',   name: 'Premium Sur',            region: 'Latin America', kind: 'premium', subscribers: 11, reputation: 82 },
+  { id: 'tv_aztecaplus',    name: 'Azteca+',                region: 'Latin America', kind: 'premium', subscribers:  7, reputation: 75 },
   // Asia
-  { id: 'cc_wanda',            name: 'Wanda Giga Cinemas',region: 'Asia',          theaters: 9500, reputation: 88 },
-  { id: 'cc_pvr',              name: 'PVR Global',        region: 'Asia',          theaters: 4800, reputation: 74 },
-  { id: 'cc_sakura',           name: 'Sakura Screens',    region: 'Asia',          theaters: 2100, reputation: 60 },
+  { id: 'tv_cctv_world',    name: 'CCTV World',             region: 'Asia',          kind: 'public',  subscribers: 220, reputation: 80 },
+  { id: 'tv_nhk_asia',      name: 'NHK Asia',               region: 'Asia',          kind: 'public',  subscribers: 95, reputation: 84 },
+  { id: 'tv_starhub',       name: 'StarHub Cable',          region: 'Asia',          kind: 'cable',   subscribers: 48, reputation: 70 },
+  { id: 'tv_asia_premium',  name: 'Asia Premium HD',        region: 'Asia',          kind: 'premium', subscribers: 22, reputation: 86 },
+  { id: 'tv_kdrama_plus',   name: 'K-Drama Plus',           region: 'Asia',          kind: 'premium', subscribers: 14, reputation: 82 },
   // Oceania
-  { id: 'cc_anz',              name: 'ANZ Cinema Circuit',region: 'Oceania',       theaters: 1200, reputation: 70 },
-  { id: 'cc_pacific_reel',     name: 'Pacific Reel',      region: 'Oceania',       theaters:  650, reputation: 55 },
-  { id: 'cc_southern_light',   name: 'Southern Light',    region: 'Oceania',       theaters:  300, reputation: 40 },
+  { id: 'tv_abc_oceania',   name: 'ABC Oceania',            region: 'Oceania',       kind: 'public',  subscribers: 18, reputation: 78 },
+  { id: 'tv_seven_pacific', name: 'Seven Pacific',          region: 'Oceania',       kind: 'public',  subscribers: 12, reputation: 70 },
+  { id: 'tv_foxtel_basic',  name: 'Foxtel Basic',           region: 'Oceania',       kind: 'cable',   subscribers:  9, reputation: 66 },
+  { id: 'tv_southern_hbo',  name: 'Southern Premium',       region: 'Oceania',       kind: 'premium', subscribers:  5, reputation: 82 },
+  { id: 'tv_kiwi_select',   name: 'Kiwi Select',            region: 'Oceania',       kind: 'premium', subscribers:  3, reputation: 76 },
   // Africa
-  { id: 'cc_nollycinema',      name: 'Nollycinema Group', region: 'Africa',        theaters: 1400, reputation: 68 },
-  { id: 'cc_sahara',           name: 'Sahara Screens',    region: 'Africa',        theaters:  800, reputation: 54 },
-  { id: 'cc_east_rift',        name: 'East Rift Cinema',  region: 'Africa',        theaters:  400, reputation: 44 },
+  { id: 'tv_nollytv',       name: 'NollyTV',                region: 'Africa',        kind: 'public',  subscribers: 45, reputation: 72 },
+  { id: 'tv_sabc_world',    name: 'SABC World',             region: 'Africa',        kind: 'public',  subscribers: 22, reputation: 68 },
+  { id: 'tv_dstv_basic',    name: 'DStv Basic',             region: 'Africa',        kind: 'cable',   subscribers: 15, reputation: 70 },
+  { id: 'tv_savanna_prem',  name: 'Savanna Premium',        region: 'Africa',        kind: 'premium', subscribers:  6, reputation: 78 },
+  { id: 'tv_kilima_hd',     name: 'Kilima HD',              region: 'Africa',        kind: 'premium', subscribers:  3, reputation: 70 },
+];
+
+export const CINEMA_CHAINS: { id: string; name: string; region: 'North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa'; theaters: number; reputation: number }[] = [
+  // NA — 5 chains
+  { id: 'cc_regal_legacy',     name: 'Regal Legacy',          region: 'North America', theaters: 6800, reputation: 85 },
+  { id: 'cc_amc_horizon',      name: 'AMC Horizon',           region: 'North America', theaters: 5500, reputation: 82 },
+  { id: 'cc_americinemas',     name: 'AmeriCinemas',          region: 'North America', theaters: 4200, reputation: 72 },
+  { id: 'cc_cinemark_north',   name: 'Cinemark North',        region: 'North America', theaters: 3100, reputation: 68 },
+  { id: 'cc_sunbelt',          name: 'Sunbelt Screens',       region: 'North America', theaters: 2400, reputation: 55 },
+  // Europe — 5 chains
+  { id: 'cc_europa',           name: 'Europa Movieplex',      region: 'Europe',        theaters: 5100, reputation: 80 },
+  { id: 'cc_odeon_star',       name: 'Odeon-Star',            region: 'Europe',        theaters: 3300, reputation: 70 },
+  { id: 'cc_uci_continental',  name: 'UCI Continental',       region: 'Europe',        theaters: 2800, reputation: 68 },
+  { id: 'cc_pathe_lumiere',    name: 'Pathé Lumière',         region: 'Europe',        theaters: 2200, reputation: 73 },
+  { id: 'cc_nordic',           name: 'Nordic Screens',        region: 'Europe',        theaters: 1800, reputation: 58 },
+  // LATAM — 5 chains
+  { id: 'cc_cinepolis_mx',     name: 'Cinépolis México',      region: 'Latin America', theaters: 5300, reputation: 84 },
+  { id: 'cc_cinepolis',        name: 'Cinépolis Sur',         region: 'Latin America', theaters: 4700, reputation: 78 },
+  { id: 'cc_cinemark_brasil',  name: 'Cinemark Brasil',       region: 'Latin America', theaters: 2900, reputation: 72 },
+  { id: 'cc_cinecolombia',     name: 'Cinecolombia Red',      region: 'Latin America', theaters: 2200, reputation: 65 },
+  { id: 'cc_cineaustral',      name: 'CineAustral',           region: 'Latin America', theaters: 1400, reputation: 50 },
+  // Asia — 5 chains
+  { id: 'cc_wanda',            name: 'Wanda Giga Cinemas',    region: 'Asia',          theaters: 9500, reputation: 88 },
+  { id: 'cc_cgv_orient',       name: 'CGV Orient',            region: 'Asia',          theaters: 5200, reputation: 80 },
+  { id: 'cc_pvr',              name: 'PVR Global',            region: 'Asia',          theaters: 4800, reputation: 74 },
+  { id: 'cc_sakura',           name: 'Sakura Screens',        region: 'Asia',          theaters: 2100, reputation: 60 },
+  { id: 'cc_southeast_reel',   name: 'SouthEast Reel',        region: 'Asia',          theaters: 1700, reputation: 54 },
+  // Oceania — 5 chains
+  { id: 'cc_event_oceania',    name: 'Event Oceania',         region: 'Oceania',       theaters: 1900, reputation: 78 },
+  { id: 'cc_anz',              name: 'ANZ Cinema Circuit',    region: 'Oceania',       theaters: 1200, reputation: 70 },
+  { id: 'cc_hoyts_pacific',    name: 'Hoyts Pacific',         region: 'Oceania',       theaters:  900, reputation: 63 },
+  { id: 'cc_pacific_reel',     name: 'Pacific Reel',          region: 'Oceania',       theaters:  650, reputation: 55 },
+  { id: 'cc_southern_light',   name: 'Southern Light',        region: 'Oceania',       theaters:  300, reputation: 40 },
+  // Africa — 5 chains
+  { id: 'cc_nollycinema',      name: 'Nollycinema Group',     region: 'Africa',        theaters: 1400, reputation: 68 },
+  { id: 'cc_skywalk_cape',     name: 'Skywalk Cape',          region: 'Africa',        theaters: 1100, reputation: 64 },
+  { id: 'cc_sahara',           name: 'Sahara Screens',        region: 'Africa',        theaters:  800, reputation: 54 },
+  { id: 'cc_kilima',           name: 'Kilima Cinemas',        region: 'Africa',        theaters:  600, reputation: 49 },
+  { id: 'cc_east_rift',        name: 'East Rift Cinema',      region: 'Africa',        theaters:  400, reputation: 44 },
 ];
 
 // Compute negotiation range for a cinema deal based on chain reputation and studio rating.
