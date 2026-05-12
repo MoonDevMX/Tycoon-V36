@@ -300,6 +300,40 @@ export interface GameState {
   // V39 — Manager proposal queues (auto-suggested by tickers; player approves/rejects)
   tvManagerProposals?: TVManagerProposal[];
   cinemaOwnedManagerProposals?: CinemaOwnedManagerProposal[];
+  // V41 — Player's own cable carriage networks (compete with AI cable providers)
+  playerCableNetworks?: PlayerCableNetwork[];
+}
+
+// V41 — Player-run cable carriage business (Dish/Sky-style: license channels and sell tiered subscriptions)
+export interface PlayerCableNetwork {
+  id: string;
+  name: string;
+  region: TVNetworkRegion;
+  ownerStudioId: string;        // always player
+  subscribers: number;          // millions
+  reputation: number;           // 0..100, grows with channel quality
+  createdWeek: number;
+  createdYear: number;
+  // Licensed-in channels (rival or player) — pay each network owner per-sub-per-month
+  carriedChannelLicenses: {
+    channelId: string;
+    feePerSubPerMonthUSD: number;
+    signedWeek: number;
+    signedYear: number;
+    years: number;
+  }[];
+  // Tier definitions (Basic / Standard / Premium etc.)
+  tiers: {
+    id: string;
+    name: string;
+    monthlyFeeUSD: number;
+    channelIds: string[];         // subset of carried channels
+    includedStreamingServiceIds?: string[]; // bundled streaming benefit (own services only)
+    ppvEnabled?: boolean;
+    subscribers: number;
+  }[];
+  // Lifetime totals
+  lifetimeRevenueB: number;
 }
 
 // V36 — Cable Providers: aggregators that pay player TV Networks a recurring carriage fee
@@ -311,7 +345,7 @@ export interface CableProvider {
   subscribers: number;          // total subscribers (millions)
   reputation: number;           // 0–100 — drives fee leverage
   // Player-friendliness multiplier on negotiated fees (e.g., budget 0.7, premium 1.3)
-  tier: 'budget' | 'standard' | 'premium';
+  tier: 'budget' | 'standard' | 'premium' | 'public';
 }
 
 // A recurring carriage deal between a player-owned channel and a cable provider.
@@ -729,6 +763,8 @@ export interface TVNetwork {
   // V35 — player-owned channel operations
   monthlyFeeUSD?: number;            // subscription fee (per sub/month) — only for owned channels
   programmingMovieIds?: string[];    // player movies/IPs being broadcast on this channel
+  // V41 — TV series broadcast slots on this channel (in addition to or instead of movies)
+  programmingSeriesIds?: string[];
   programmingTVSeriesIds?: string[]; // V36 — TV series being broadcast on this channel
   cableDistributionDeals?: number;   // 0..4 cable operator distribution boosts (+15% subs each)
   // V36 — Soft-delete: when true, channel is decommissioned; revenue stops; can be permanently purged.

@@ -846,43 +846,56 @@ export const TV_NETWORKS_SEED: { id: string; name: string; region: 'North Americ
 
 // V36 — Cable Providers: aggregators that distribute player channels and pay recurring carriage fees.
 // 4 per region × 6 regions = 24 cable providers. Subscriber counts in millions.
-export const CABLE_PROVIDERS_SEED: { id: string; name: string; region: 'North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa'; subscribers: number; reputation: number; tier: 'budget' | 'standard' | 'premium' }[] = [
+export const CABLE_PROVIDERS_SEED: { id: string; name: string; region: 'North America' | 'Europe' | 'Latin America' | 'Asia' | 'Oceania' | 'Africa'; subscribers: number; reputation: number; tier: 'budget' | 'standard' | 'premium' | 'public' }[] = [
   // North America
   { id: 'cp_comcast_xfinity', name: 'Comcast Xfinity',     region: 'North America', subscribers: 32, reputation: 82, tier: 'premium'  },
   { id: 'cp_charter_spectrum',name: 'Charter Spectrum',    region: 'North America', subscribers: 28, reputation: 78, tier: 'standard' },
   { id: 'cp_directv_stream',  name: 'DirectTV Stream',     region: 'North America', subscribers: 18, reputation: 72, tier: 'standard' },
   { id: 'cp_freedom_basic',   name: 'Freedom Basic',       region: 'North America', subscribers: 12, reputation: 55, tier: 'budget'   },
+  { id: 'cp_pbs_signal_na',   name: 'PBS Signal NA',       region: 'North America', subscribers: 24, reputation: 76, tier: 'public'   },
+  { id: 'cp_cbc_north',       name: 'CBC North Public',    region: 'North America', subscribers: 18, reputation: 72, tier: 'public'   },
   // Europe
   { id: 'cp_sky_europe',      name: 'Sky Europe',          region: 'Europe',        subscribers: 24, reputation: 82, tier: 'premium'  },
   { id: 'cp_vodafone_tv',     name: 'Vodafone TV',         region: 'Europe',        subscribers: 18, reputation: 74, tier: 'standard' },
   { id: 'cp_movistar_plus',   name: 'Movistar+',           region: 'Europe',        subscribers: 14, reputation: 70, tier: 'standard' },
   { id: 'cp_euro_freecable',  name: 'EuroFreeCable',       region: 'Europe',        subscribers: 10, reputation: 52, tier: 'budget'   },
+  { id: 'cp_bbc_freeview',    name: 'BBC Freeview',        region: 'Europe',        subscribers: 28, reputation: 84, tier: 'public'   },
+  { id: 'cp_arte_public',     name: 'ARTE Public Net',     region: 'Europe',        subscribers: 14, reputation: 78, tier: 'public'   },
   // Latin America
   { id: 'cp_claro_tv',        name: 'Claro TV',            region: 'Latin America', subscribers: 26, reputation: 76, tier: 'standard' },
   { id: 'cp_directv_latam',   name: 'DirectTV LATAM',      region: 'Latin America', subscribers: 22, reputation: 74, tier: 'standard' },
   { id: 'cp_megacable',       name: 'Megacable',           region: 'Latin America', subscribers: 14, reputation: 66, tier: 'budget'   },
   { id: 'cp_telmex_max',      name: 'Telmex Max',          region: 'Latin America', subscribers:  9, reputation: 58, tier: 'budget'   },
+  { id: 'cp_tvbrasil_pub',    name: 'TV Brasil Pública',   region: 'Latin America', subscribers: 30, reputation: 74, tier: 'public'   },
+  { id: 'cp_canal11_mx',      name: 'Canal 11 México',     region: 'Latin America', subscribers: 18, reputation: 70, tier: 'public'   },
   // Asia
   { id: 'cp_tata_play',       name: 'Tata Play',           region: 'Asia',          subscribers: 42, reputation: 76, tier: 'standard' },
   { id: 'cp_chinatel_iptv',   name: 'ChinaTel IPTV',       region: 'Asia',          subscribers: 88, reputation: 70, tier: 'premium'  },
   { id: 'cp_skyperfect',      name: 'SkyPerfectTV',        region: 'Asia',          subscribers: 16, reputation: 80, tier: 'premium'  },
   { id: 'cp_dish_asia',       name: 'Dish Asia',           region: 'Asia',          subscribers: 22, reputation: 58, tier: 'budget'   },
+  { id: 'cp_nhk_terrestrial', name: 'NHK Terrestrial',     region: 'Asia',          subscribers: 38, reputation: 84, tier: 'public'   },
+  { id: 'cp_doordarshan',     name: 'Doordarshan IN',      region: 'Asia',          subscribers: 60, reputation: 70, tier: 'public'   },
   // Oceania
   { id: 'cp_foxtel_oz',       name: 'Foxtel Oceania',      region: 'Oceania',       subscribers:  8, reputation: 82, tier: 'premium'  },
   { id: 'cp_fetchtv',         name: 'FetchTV',             region: 'Oceania',       subscribers:  5, reputation: 68, tier: 'standard' },
   { id: 'cp_optus_sport',     name: 'Optus Sport+',        region: 'Oceania',       subscribers:  4, reputation: 66, tier: 'standard' },
   { id: 'cp_kiwi_basic',      name: 'Kiwi Basic',          region: 'Oceania',       subscribers:  2, reputation: 48, tier: 'budget'   },
+  { id: 'cp_abc_freenet',     name: 'ABC FreeNet Oz',      region: 'Oceania',       subscribers:  7, reputation: 78, tier: 'public'   },
+  { id: 'cp_tvnz_public',     name: 'TVNZ Public',         region: 'Oceania',       subscribers:  3, reputation: 72, tier: 'public'   },
   // Africa
   { id: 'cp_multichoice',     name: 'MultiChoice DStv',    region: 'Africa',        subscribers: 22, reputation: 80, tier: 'premium'  },
   { id: 'cp_startimes',       name: 'StarTimes',           region: 'Africa',        subscribers: 16, reputation: 64, tier: 'standard' },
   { id: 'cp_canalsat_africa', name: 'CanalSat Africa',     region: 'Africa',        subscribers: 11, reputation: 70, tier: 'standard' },
   { id: 'cp_basic_sahara',    name: 'Sahara Basic',        region: 'Africa',        subscribers:  6, reputation: 46, tier: 'budget'   },
+  { id: 'cp_sabc_pub',        name: 'SABC Public Net',     region: 'Africa',        subscribers: 14, reputation: 70, tier: 'public'   },
+  { id: 'cp_nta_nigeria',     name: 'NTA Nigeria Public',  region: 'Africa',        subscribers: 18, reputation: 64, tier: 'public'   },
 ];
 
 // V36 — Compute carriage fee range for a cable provider.
 // Higher reputation provider = pays more per sub; tier multiplier amplifies/reduces.
-export function cableCarriageFeeRange(providerReputation: number, providerTier: 'budget' | 'standard' | 'premium'): { minUSD: number; maxUSD: number; fairUSD: number } {
-  const tierMult = providerTier === 'premium' ? 1.4 : providerTier === 'standard' ? 1.0 : 0.65;
+export function cableCarriageFeeRange(providerReputation: number, providerTier: 'budget' | 'standard' | 'premium' | 'public'): { minUSD: number; maxUSD: number; fairUSD: number } {
+  // V41 — public providers pay similar to standard but only carry public channels (handled by region+kind match in sim)
+  const tierMult = providerTier === 'premium' ? 1.4 : providerTier === 'standard' ? 1.0 : providerTier === 'public' ? 0.85 : 0.65;
   const base = 0.4 + providerReputation / 100 * 1.2; // ~0.4 .. 1.6 USD/sub/month
   const fair = +(base * tierMult).toFixed(2);
   return { minUSD: +(fair * 0.6).toFixed(2), maxUSD: +(fair * 1.5).toFixed(2), fairUSD: fair };

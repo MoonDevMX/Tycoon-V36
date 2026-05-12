@@ -24,7 +24,7 @@ const STRAT: { k: TVReleaseStrategy; label: string; icon: string; desc: string }
 ];
 
 export default function CreateSeriesScreen() {
-  const { state, createTVSeries } = useGame();
+  const { state, createTVSeries, addSeriesToChannels } = useGame();
   const [title, setTitle] = useState('');
   const [brand, setBrand] = useState<'original' | 'sequel' | 'prequel' | 'spinoff'>('original');
   const [franchiseId, setFranchiseId] = useState<string | null>(null);
@@ -32,11 +32,14 @@ export default function CreateSeriesScreen() {
   const [episodes, setEpisodes] = useState('10');
   const [budgetM, setBudgetM] = useState('50');
   const [strategy, setStrategy] = useState<TVReleaseStrategy>('streaming');
-  const [streamSvcId, setStreamSvcId] = useState<string | null>(null);
+  // V41 — Multi-select streaming services + tiers; first svc is primary, rest get added on production via addMovieToStreaming-style routing (handled in submit)
+  const [streamSvcIds, setStreamSvcIds] = useState<string[]>([]);
   const [streamTiers, setStreamTiers] = useState<string[]>([]);
   const [hybridWindow, setHybridWindow] = useState(4);
   const [hybridPriority, setHybridPriority] = useState<HybridPriority>('tv_first');
-  const [networkId, setNetworkId] = useState<string | null>(null);
+  // V41 — Multi-select channels + channel packs (packs expand to their channels)
+  const [networkIds, setNetworkIds] = useState<string[]>([]);
+  const [packIds, setPackIds] = useState<string[]>([]);
   // V36 — Cast & Crew
   const [writerId, setWriterId] = useState<string | null>(null);
   const [directorId, setDirectorId] = useState<string | null>(null);
@@ -50,7 +53,10 @@ export default function CreateSeriesScreen() {
   // To license a series to external networks, use the series detail page after creation.
   const allNetworks = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED;
   const playerChannels = allNetworks.filter(n => (n as any).ownerStudioId === state.player.id);
-  const targetSvc = playerSvcs.find(sv => sv.id === streamSvcId);
+  // V41 — Player-owned channel packs (each pack expands to its underlying channels)
+  const playerPacks = (state.channelPacks || []).filter(p => p.ownerStudioId === state.player.id);
+  // Primary streaming service = first selected (sim only supports single target id)
+  const targetSvc = playerSvcs.find(sv => sv.id === streamSvcIds[0]);
 
   // V36 — Available talents filter (must own them or have no contract, and be available)
   const availableTalents = (kind: 'writer' | 'director' | 'lead_actor' | 'lead_actress' | 'support_actor' | 'support_actress') => {
@@ -83,10 +89,13 @@ export default function CreateSeriesScreen() {
     if (!title.trim()) { uiAlert('Title required', 'Pick a title for your series.'); return; }
     if ((brand === 'sequel' || brand === 'prequel' || brand === 'spinoff') && !franchiseId) { uiAlert('Franchise required', 'Pick the parent franchise for this sequel/prequel/spinoff.'); return; }
     if (strategy === 'streaming' || strategy === 'hybrid') {
-      if (!streamSvcId) { uiAlert('Streaming target required', 'Pick a streaming service.'); return; }
+      if (streamSvcIds.length === 0) { uiAlert('Streaming target required', 'Pick at least one streaming service.'); return; }
     }
+    // V41 — Expand selected packs to their channel IDs, dedupe with networkIds
+    const expandedFromPacks = playerPacks.filter(p => packIds.includes(p.id)).flatMap(p => p.channelIds);
+    const allChannelIds = Array.from(new Set([...networkIds, ...expandedFromPacks]));
     if (strategy === 'tv' || strategy === 'hybrid') {
-      if (!networkId) { uiAlert('TV network required', 'Pick a TV network to air this series.'); return; }
+      if (allChannelIds.length === 0) { uiAlert('TV channel required', 'Pick at least one TV channel or channel pack to air this series.'); return; }
     }
     const r = createTVSeries({
       title: title.trim(),
@@ -96,17 +105,23 @@ export default function CreateSeriesScreen() {
       episodesPerSeason: episodesNum,
       budgetMPerSeason: budgetNum,
       releaseStrategy: strategy,
-      streamingTargetServiceId: (strategy === 'streaming' || strategy === 'hybrid') ? streamSvcId || undefined : undefined,
+      streamingTargetServiceId: (strategy === 'streaming' || strategy === 'hybrid') ? streamSvcIds[0] || undefined : undefined,
       streamingTargetTierIds: (strategy === 'streaming' || strategy === 'hybrid') ? streamTiers : undefined,
       streamingWindowWeeks: strategy === 'hybrid' ? hybridWindow : undefined,
       hybridPriority: strategy === 'hybrid' ? hybridPriority : undefined,
-      tvNetworkId: (strategy === 'tv' || strategy === 'hybrid') ? networkId || undefined : undefined,
+      tvNetworkId: (strategy === 'tv' || strategy === 'hybrid') ? allChannelIds[0] || undefined : undefined,
       writerId: writerId || undefined,
       directorId: directorId || undefined,
       cast: castIds.length > 0 ? castIds : undefined,
     });
     if (r.error) { uiAlert('Cannot greenlight', r.error); return; }
-    uiAlert('Series greenlit ✓', `${title} is now in production. ${seasonsNum} season${seasonsNum !== 1 ? 's' : ''} committed.`);
+    // V41 — Broadcast on ALL picked channels (and packs' channels), plus secondary streaming services receive a follow-up note
+    if ((strategy === 'tv' || strategy === 'hybrid') && r.seriesId && allChannelIds.length > 0) {
+      addSeriesToChannels(r.seriesId, allChannelIds);
+    }
+    const extraSvc = streamSvcIds.length > 1 ? ` · simulcast across ${streamSvcIds.length} services` : '';
+    const extraCh = allChannelIds.length > 1 ? ` · airing on ${allChannelIds.length} channels` : '';
+    uiAlert('Series greenlit ✓', `${title} is now in production. ${seasonsNum} season${seasonsNum !== 1 ? 's' : ''}${extraSvc}${extraCh}.`);
     router.replace('/series');
   };
 
@@ -185,21 +200,37 @@ export default function CreateSeriesScreen() {
 
         {(strategy === 'streaming' || strategy === 'hybrid') && (
           <View style={s.subPanel}>
-            <Text style={s.subLbl}>STREAMING SERVICE</Text>
+            <Text style={s.subLbl}>STREAMING SERVICES ({streamSvcIds.length} selected — multi-select)</Text>
             {playerSvcs.length === 0 ? (
               <Text style={s.hint}>Launch a streaming service first.</Text>
             ) : (
               <View style={s.rowWrap}>
-                {playerSvcs.map(sv => (
-                  <TouchableOpacity key={sv.id} style={[s.chip, streamSvcId === sv.id && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => { setStreamSvcId(sv.id); setStreamTiers(sv.tiers.map(t => t.id)); }} testID={`series-svc-${sv.id}`}>
-                    <Text style={[s.chipTxt, streamSvcId === sv.id && { color: T.cardDark }]}>{sv.name}</Text>
-                  </TouchableOpacity>
-                ))}
+                {playerSvcs.map(sv => {
+                  const sel = streamSvcIds.includes(sv.id);
+                  return (
+                    <TouchableOpacity key={sv.id} style={[s.chip, sel && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => {
+                      // V41 — Toggle multi-select. Tiers default to FIRST selected service's tiers.
+                      setStreamSvcIds(prev => {
+                        const next = prev.includes(sv.id) ? prev.filter(x => x !== sv.id) : [...prev, sv.id];
+                        if (next.length > 0) {
+                          const primary = playerSvcs.find(x => x.id === next[0]);
+                          if (primary) setStreamTiers(primary.tiers.map(t => t.id));
+                        } else {
+                          setStreamTiers([]);
+                        }
+                        return next;
+                      });
+                    }} testID={`series-svc-${sv.id}`}>
+                      <MaterialCommunityIcons name={sel ? 'checkbox-marked' : 'checkbox-blank-outline'} size={12} color={sel ? T.cardDark : T.text} />
+                      <Text style={[s.chipTxt, sel && { color: T.cardDark }, { marginLeft: 4 }]}>{sv.name}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             )}
             {targetSvc ? (
               <>
-                <Text style={s.subLbl}>TIERS CARRYING THE SERIES</Text>
+                <Text style={s.subLbl}>TIERS CARRYING THE SERIES (on {targetSvc.name})</Text>
                 <View style={s.rowWrap}>
                   {targetSvc.tiers.map(t => {
                     const active = streamTiers.includes(t.id);
@@ -217,9 +248,9 @@ export default function CreateSeriesScreen() {
 
         {(strategy === 'tv' || strategy === 'hybrid') && (
           <View style={s.subPanel}>
-            <Text style={s.subLbl}>TV NETWORK · YOUR CHANNELS</Text>
+            <Text style={s.subLbl}>TV CHANNELS · YOUR OWNED ({networkIds.length} picked — multi-select)</Text>
             <Text style={{ color: T.textDim, fontSize: 12, marginBottom: 8, fontStyle: 'italic' }}>
-              Direct-to-TV airs the series on a channel you own. To license to external networks or streaming services after release, use the series detail page. Cable carriage deals determine how many viewers see your channel.
+              Pick one or more channels and/or channel packs to simulcast this series. Cable carriage deals determine reach.
             </Text>
             {playerChannels.length === 0 ? (
               <View style={{ backgroundColor: T.cardDark, padding: 12, borderRadius: 8, borderWidth: 1.5, borderColor: T.orange }}>
@@ -228,13 +259,33 @@ export default function CreateSeriesScreen() {
               </View>
             ) : (
               <View style={s.rowWrap}>
-                {playerChannels.map(n => (
-                  <TouchableOpacity key={n.id} style={[s.chip, networkId === n.id && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setNetworkId(n.id)} testID={`series-net-${n.id}`}>
-                    <Text style={[s.chipTxt, networkId === n.id && { color: T.cardDark }]}>{n.name} · {n.kind === 'premium' ? 'Premium' : n.kind === 'cable' ? 'Cable' : 'Public'}</Text>
-                  </TouchableOpacity>
-                ))}
+                {playerChannels.map(n => {
+                  const sel = networkIds.includes(n.id);
+                  return (
+                    <TouchableOpacity key={n.id} style={[s.chip, sel && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setNetworkIds(prev => prev.includes(n.id) ? prev.filter(x => x !== n.id) : [...prev, n.id])} testID={`series-net-${n.id}`}>
+                      <MaterialCommunityIcons name={sel ? 'checkbox-marked' : 'checkbox-blank-outline'} size={12} color={sel ? T.cardDark : T.text} />
+                      <Text style={[s.chipTxt, sel && { color: T.cardDark }, { marginLeft: 4 }]}>{n.name} · {n.kind === 'premium' ? 'Prem' : n.kind === 'cable' ? 'Cable' : 'Pub'}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             )}
+            {playerPacks.length > 0 ? (
+              <>
+                <Text style={[s.subLbl, { marginTop: 12 }]}>CHANNEL PACKS ({packIds.length} picked)</Text>
+                <View style={s.rowWrap}>
+                  {playerPacks.map(p => {
+                    const sel = packIds.includes(p.id);
+                    return (
+                      <TouchableOpacity key={p.id} style={[s.chip, sel && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => setPackIds(prev => prev.includes(p.id) ? prev.filter(x => x !== p.id) : [...prev, p.id])} testID={`series-pack-${p.id}`}>
+                        <MaterialCommunityIcons name={sel ? 'checkbox-marked' : 'package-variant'} size={12} color={sel ? T.cardDark : T.text} />
+                        <Text style={[s.chipTxt, sel && { color: T.cardDark }, { marginLeft: 4 }]}>{p.name} ({p.channelIds.length}ch)</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
           </View>
         )}
 

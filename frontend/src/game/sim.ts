@@ -3292,7 +3292,8 @@ export function quoteIPOffer(state: GameState, ipId: string, terms: Omit<IPOffer
 
 // Generate one inbound IP offer, targeting the player. Called periodically by tickWeek.
 export function generateInboundIPOffer(state: GameState): GameState {
-  const ips = (state.externalIPs || []).filter(ip => !ip.exclusiveLicenseeStudioId);
+  // V41 — Streaming-series IPs scrapped (per user feedback); skip them as inbound offers
+  const ips = (state.externalIPs || []).filter(ip => !ip.exclusiveLicenseeStudioId && ip.category !== 'streaming');
   if (!ips.length) return state;
   // Skip IPs the player already has an active license on (don't double-up).
   const myActive = (state.ownedIPLicenses || []).filter(l => l.studioId === state.player.id);
@@ -4296,8 +4297,21 @@ export function setChannelMonthlyFee(state: GameState, channelId: string, feeUSD
 export function setChannelProgramming(state: GameState, channelId: string, movieIds: string[]): { state: GameState; error?: string } {
   const ch = (state.tvNetworks || []).find(n => n.id === channelId);
   if (!ch || ch.ownerStudioId !== state.player.id) return { state, error: 'Channel not found or not yours.' };
-  // Only allow player-owned released movies
-  const valid = movieIds.filter(mid => state.movies.find(m => m.id === mid && m.studioId === state.player.id && m.status === 'released'));
+  // V41 — Per-network licensing: allow player-owned movies OR any movie covered by ANY active channelContentLicense the player holds (regardless of which channel the license was originally signed for). This lets the user reassign licensed content across their channels freely.
+  const licensedMovieIds = new Set<string>();
+  (state.channelContentLicenses || []).forEach(l => {
+    if (l.status !== 'active') return;
+    const licChannel = (state.tvNetworks || []).find(n => n.id === l.channelId);
+    if (!licChannel || licChannel.ownerStudioId !== state.player.id) return;
+    l.movieIds.forEach(mid => licensedMovieIds.add(mid));
+  });
+  const valid = movieIds.filter(mid => {
+    const m = state.movies.find(mm => mm.id === mid);
+    if (!m || m.status !== 'released') return false;
+    if (m.studioId === state.player.id) return true;
+    if (licensedMovieIds.has(mid)) return true;
+    return false;
+  });
   const tvNetworks = (state.tvNetworks || []).map(n => n.id === channelId ? { ...n, programmingMovieIds: valid } : n);
   return { state: { ...state, tvNetworks } };
 }
@@ -4601,6 +4615,146 @@ export function setChannelPackTierPricing(state: GameState, packId: string, pric
   return { state: { ...state, channelPacks: next } };
 }
 
+// V41 — Bulk-add a series to multiple owned channels at once (used by series creator multi-pick)
+export function addSeriesToChannels(state: GameState, seriesId: string, channelIds: string[]): { state: GameState; error?: string } {
+  const series = (state.tvSeries || []).find(s => s.id === seriesId);
+  if (!series) return { state, error: 'Series not found.' };
+  if (series.studioId !== state.player.id) return { state, error: 'Not your series.' };
+  const validChannels = (state.tvNetworks || []).filter(n => n.ownerStudioId === state.player.id && channelIds.includes(n.id));
+  if (validChannels.length === 0) return { state, error: 'No owned channels selected.' };
+  const tvNetworks = (state.tvNetworks || []).map(n => {
+    if (!channelIds.includes(n.id) || n.ownerStudioId !== state.player.id) return n;
+    const existing = n.programmingSeriesIds || [];
+    if (existing.includes(seriesId)) return n;
+    return { ...n, programmingSeriesIds: [...existing, seriesId] };
+  });
+  return { state: { ...state, tvNetworks } };
+}
+
+// --- V41 — PLAYER CABLE CARRIAGE NETWORK -------------------------------
+// Player-run cable distribution business. Player creates their own cable network,
+// licenses TV channels (rival or own) at per-sub-per-month, then sells tiered packages
+// to subscribers. Competes against AI cable providers (passive — AI providers stay seeded).
+export function createPlayerCableNetwork(state: GameState, args: { name: string; region: TVNetworkRegion }): { state: GameState; error?: string; networkId?: string } {
+  if (!args.name.trim()) return { state, error: 'Name required.' };
+  if (state.player.cash < 0.5) return { state, error: 'Need $0.5B to launch a cable network.' };
+  const id = uid('pcn_');
+  const newNet: import('./types').PlayerCableNetwork = {
+    id, name: args.name.trim(), region: args.region, ownerStudioId: state.player.id,
+    subscribers: 0.5, // start with 0.5M founding subs
+    reputation: 50,
+    createdWeek: state.week, createdYear: state.year,
+    carriedChannelLicenses: [],
+    tiers: [
+      { id: uid('pct_'), name: 'Basic', monthlyFeeUSD: 9.99, channelIds: [], subscribers: 0.3, ppvEnabled: false },
+      { id: uid('pct_'), name: 'Standard', monthlyFeeUSD: 19.99, channelIds: [], subscribers: 0.15, ppvEnabled: false },
+      { id: uid('pct_'), name: 'Premium', monthlyFeeUSD: 39.99, channelIds: [], subscribers: 0.05, ppvEnabled: true },
+    ],
+    lifetimeRevenueB: 0,
+  };
+  const player = { ...state.player, cash: +(state.player.cash - 0.5).toFixed(3) };
+  const playerCableNetworks = [...(state.playerCableNetworks || []), newNet];
+  const newsLog = [{ week: state.week, year: state.year, text: `📡 ${state.player.name} launches "${newNet.name}" — a new cable carrier in ${newNet.region}.` }, ...state.newsLog].slice(0, 400);
+  return { state: { ...state, player, playerCableNetworks, newsLog }, networkId: id };
+}
+
+export function deletePlayerCableNetwork(state: GameState, networkId: string): { state: GameState; error?: string } {
+  const list = state.playerCableNetworks || [];
+  const idx = list.findIndex(n => n.id === networkId);
+  if (idx < 0) return { state, error: 'Not found.' };
+  const refundB = +(list[idx].subscribers * 0.05).toFixed(2);
+  const player = { ...state.player, cash: +(state.player.cash + refundB).toFixed(3) };
+  return { state: { ...state, player, playerCableNetworks: list.filter(n => n.id !== networkId) } };
+}
+
+export function renamePlayerCableNetwork(state: GameState, networkId: string, newName: string): { state: GameState; error?: string } {
+  if (!newName.trim()) return { state, error: 'Name required.' };
+  const list = (state.playerCableNetworks || []).map(n => n.id === networkId ? { ...n, name: newName.trim() } : n);
+  return { state: { ...state, playerCableNetworks: list } };
+}
+
+export function addChannelToPlayerCable(state: GameState, networkId: string, channelId: string, feePerSubPerMonthUSD: number): { state: GameState; error?: string } {
+  const net = (state.playerCableNetworks || []).find(n => n.id === networkId);
+  if (!net) return { state, error: 'Cable network not found.' };
+  const ch = (state.tvNetworks || []).find(c => c.id === channelId);
+  if (!ch) return { state, error: 'Channel not found.' };
+  if (ch.region !== net.region) return { state, error: `Region mismatch: channel is ${ch.region}, network is ${net.region}.` };
+  if (net.carriedChannelLicenses.some(c => c.channelId === channelId)) return { state, error: 'Already carrying this channel.' };
+  if (feePerSubPerMonthUSD < 0 || feePerSubPerMonthUSD > 5) return { state, error: 'Fee must be $0–5 per sub per month.' };
+  const newLic = { channelId, feePerSubPerMonthUSD, signedWeek: state.week, signedYear: state.year, years: 3 };
+  const playerCableNetworks = (state.playerCableNetworks || []).map(n => n.id === networkId ? { ...n, carriedChannelLicenses: [...n.carriedChannelLicenses, newLic] } : n);
+  return { state: { ...state, playerCableNetworks } };
+}
+
+export function removeChannelFromPlayerCable(state: GameState, networkId: string, channelId: string): { state: GameState; error?: string } {
+  const playerCableNetworks = (state.playerCableNetworks || []).map(n => n.id === networkId ? { ...n, carriedChannelLicenses: n.carriedChannelLicenses.filter(c => c.channelId !== channelId), tiers: n.tiers.map(t => ({ ...t, channelIds: t.channelIds.filter(cid => cid !== channelId) })) } : n);
+  return { state: { ...state, playerCableNetworks } };
+}
+
+export function setPlayerCableTier(state: GameState, networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; ppvEnabled?: boolean }): { state: GameState; error?: string } {
+  if (patch.monthlyFeeUSD !== undefined && (patch.monthlyFeeUSD < 0 || patch.monthlyFeeUSD > 200)) return { state, error: 'Fee must be $0–200.' };
+  const playerCableNetworks = (state.playerCableNetworks || []).map(n => {
+    if (n.id !== networkId) return n;
+    const tiers = n.tiers.map(t => t.id === tierId ? { ...t, ...patch } : t);
+    return { ...n, tiers };
+  });
+  return { state: { ...state, playerCableNetworks } };
+}
+
+export function addPlayerCableTier(state: GameState, networkId: string, name: string, monthlyFeeUSD: number): { state: GameState; error?: string } {
+  if (!name.trim()) return { state, error: 'Name required.' };
+  if (monthlyFeeUSD < 0 || monthlyFeeUSD > 200) return { state, error: 'Fee must be $0–200.' };
+  const playerCableNetworks = (state.playerCableNetworks || []).map(n => n.id === networkId ? { ...n, tiers: [...n.tiers, { id: uid('pct_'), name: name.trim(), monthlyFeeUSD: +monthlyFeeUSD.toFixed(2), channelIds: [], subscribers: 0, ppvEnabled: false }] } : n);
+  return { state: { ...state, playerCableNetworks } };
+}
+
+export function deletePlayerCableTier(state: GameState, networkId: string, tierId: string): { state: GameState } {
+  const playerCableNetworks = (state.playerCableNetworks || []).map(n => n.id === networkId ? { ...n, tiers: n.tiers.filter(t => t.id !== tierId) } : n);
+  return { state: { ...state, playerCableNetworks } };
+}
+
+// Weekly tick for player cable networks
+export function tickPlayerCableNetworks(state: GameState): GameState {
+  const list = state.playerCableNetworks || [];
+  if (list.length === 0) return state;
+  let player = state.player;
+  const channelOwners: Record<string, number> = {}; // ownerId → $M owed
+  const newNets = list.map(net => {
+    // Compute total subs across tiers
+    const totalSubs = net.tiers.reduce((s, t) => s + t.subscribers, 0);
+    // Subscriber growth/loss: based on # channels carried × reputation × competition
+    const chCount = net.carriedChannelLicenses.length;
+    const avgTierPrice = net.tiers.length > 0 ? net.tiers.reduce((s, t) => s + t.monthlyFeeUSD, 0) / net.tiers.length : 0;
+    const priceFactor = avgTierPrice < 15 ? 1.015 : avgTierPrice < 25 ? 1.005 : avgTierPrice < 40 ? 0.998 : 0.985;
+    const contentFactor = 1 + Math.min(0.02, chCount * 0.002);
+    const newTiers = net.tiers.map(t => {
+      const grow = t.subscribers * (priceFactor * contentFactor - 1);
+      return { ...t, subscribers: +Math.max(0, t.subscribers + grow).toFixed(3) };
+    });
+    const newTotalSubs = newTiers.reduce((s, t) => s + t.subscribers, 0);
+    // Weekly revenue from tiers
+    const weeklyRevM = newTiers.reduce((s, t) => s + (t.subscribers * t.monthlyFeeUSD) / 4, 0);
+    // Pay channel owners (carriage fees) - per sub per month / 4 weeks
+    let weeklyCostM = 0;
+    net.carriedChannelLicenses.forEach(lic => {
+      const cost = (newTotalSubs * lic.feePerSubPerMonthUSD) / 4;
+      weeklyCostM += cost;
+      const ch = (state.tvNetworks || []).find(c => c.id === lic.channelId);
+      if (ch && ch.ownerStudioId) channelOwners[ch.ownerStudioId] = (channelOwners[ch.ownerStudioId] || 0) + cost;
+    });
+    const netRevM = weeklyRevM - weeklyCostM;
+    player = { ...player, cash: +(player.cash + netRevM / 1000).toFixed(3) };
+    return { ...net, subscribers: +newTotalSubs.toFixed(3), tiers: newTiers, lifetimeRevenueB: +(net.lifetimeRevenueB + netRevM / 1000).toFixed(3) };
+  });
+  // Channel owners receive their carriage payments (rivals get $; player's own channels feed back to player which we already credited net)
+  let rivals = state.rivals;
+  Object.entries(channelOwners).forEach(([ownerId, amountM]) => {
+    if (ownerId === state.player.id) return; // already net
+    rivals = rivals.map(r => r.id === ownerId ? { ...r, cash: +(r.cash + amountM / 1000).toFixed(3) } : r);
+  });
+  return { ...state, player, rivals, playerCableNetworks: newNets };
+}
+
 export function deleteChannelPack(state: GameState, packId: string): { state: GameState } {
   return { state: { ...state, channelPacks: (state.channelPacks || []).filter(p => p.id !== packId) } };
 }
@@ -4788,7 +4942,9 @@ export function quoteCableCarriageDeal(state: GameState, args: { providerId: str
   if (!prov) return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: 'Cable provider not found.' };
   const ch = (s.tvNetworks || []).find(n => n.id === args.channelId);
   if (!ch || ch.ownerStudioId !== state.player.id) return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: 'Channel not yours.' };
-  if (ch.kind === 'public') return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: 'Public channels do not negotiate carriage fees.' };
+  // V41 — Public providers carry ONLY public channels; commercial providers (budget/standard/premium) carry cable/premium only
+  if (prov.tier === 'public' && ch.kind !== 'public') return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: `${prov.name} is a public carrier — only public channels qualify.` };
+  if (prov.tier !== 'public' && ch.kind === 'public') return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: `Public channels distribute through public carriers only.` };
   // V41 — Region must match: a cable provider only carries channels broadcast in its own region.
   if (ch.region !== prov.region) return { fairUSD: 0, minUSD: 0, maxUSD: 0, estWeeklyRevM: 0, signingBonusM: 0, error: `Region mismatch: ${prov.name} (${prov.region}) cannot carry channels from ${ch.region}.` };
   const range = cableCarriageFeeRange(prov.reputation, prov.tier);
@@ -5324,6 +5480,8 @@ export function tickAIWorldDynamics(state: GameState): GameState {
   // V39 — Player-side managers: scan for new deal opportunities and queue proposals.
   s = tickTVNetworkManager(s);
   s = tickCinemaOwnedManager(s);
+  // V41 — Player cable carriage network economy
+  s = tickPlayerCableNetworks(s);
   return s;
 }
 
@@ -5542,7 +5700,7 @@ export function tickCinemaOwnedManager(state: GameState): GameState {
   // Trim old proposals >8 weeks
   proposals = proposals.filter(p => ((state.year - p.createdYear) * WEEKS_PER_YEAR + (state.week - p.createdWeek)) <= 8);
   if (proposals.length >= 4) return { ...state, cinemaOwnedManagerProposals: proposals };
-  if (Math.random() > 0.18) return { ...state, cinemaOwnedManagerProposals: proposals };
+  if (Math.random() > 0.45) return { ...state, cinemaOwnedManagerProposals: proposals };
 
   // Pick a rival without an active supplier deal yet (avoid dup proposals & dup deals)
   const activeSupplier = new Set((state.cinemaSupplierDeals || []).map(d => d.rivalStudioId));

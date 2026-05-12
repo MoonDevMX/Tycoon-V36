@@ -26,6 +26,8 @@ export default function MovieDetail() {
   const [pubOpen, setPubOpen] = useState(false);
   const [pubYears, setPubYears] = useState('3');
   const [pubPrice, setPubPrice] = useState('');
+  // V41 — Allow targeting specific rival services (empty = all)
+  const [pubTargets, setPubTargets] = useState<string[]>([]);
   const [pubExclusive, setPubExclusive] = useState(false);
   if (!state) return null;
   const m = state.movies.find(x => x.id === id);
@@ -310,6 +312,49 @@ export default function MovieDetail() {
           </View>
         ) : null}
 
+        {/* V41 — Where this movie is licensed / on-air */}
+        {isOwn && m.status === 'released' ? (() => {
+          // Streaming: services carrying it
+          const carryingSvcs = (state.streamingServices || []).filter(sv => (sv.catalogMovieIds || []).includes(m.id));
+          // TV: channels broadcasting it (in their programmingMovieIds)
+          const carryingChannels = (state.tvNetworks || []).filter(n => (n.programmingMovieIds || []).includes(m.id));
+          // Outbound licenses where this movie is part of a deal
+          const outboundLicenses = (state.channelContentLicenses || []).filter(l => l.status === 'active' && l.movieIds.includes(m.id));
+          if (carryingSvcs.length === 0 && carryingChannels.length === 0 && outboundLicenses.length === 0) return null;
+          return (
+            <View style={{ marginTop: 12 }}>
+              <SectionHeader title="Where This Movie Is Licensed" />
+              <View style={{ backgroundColor: T.cardDark, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: T.border }}>
+                {carryingSvcs.length > 0 ? (
+                  <>
+                    <Text style={{ color: T.cyan, fontWeight: '800', fontSize: 11, marginBottom: 4 }}>📺 STREAMING ({carryingSvcs.length})</Text>
+                    {carryingSvcs.map(sv => (
+                      <Text key={sv.id} style={{ color: T.text, fontSize: 12, marginBottom: 2 }}>· {sv.name} {sv.studioId === state.player.id ? '(yours)' : '(licensed out)'}</Text>
+                    ))}
+                  </>
+                ) : null}
+                {carryingChannels.length > 0 ? (
+                  <>
+                    <Text style={{ color: T.magenta, fontWeight: '800', fontSize: 11, marginTop: 8, marginBottom: 4 }}>📡 TV CHANNELS ({carryingChannels.length})</Text>
+                    {carryingChannels.map(n => (
+                      <Text key={n.id} style={{ color: T.text, fontSize: 12, marginBottom: 2 }}>· {n.name} · {n.region} {n.ownerStudioId === state.player.id ? '(your channel)' : '(licensed out)'}</Text>
+                    ))}
+                  </>
+                ) : null}
+                {outboundLicenses.length > 0 ? (
+                  <>
+                    <Text style={{ color: T.yellow, fontWeight: '800', fontSize: 11, marginTop: 8, marginBottom: 4 }}>📜 ACTIVE LICENSE CONTRACTS ({outboundLicenses.length})</Text>
+                    {outboundLicenses.map(l => {
+                      const licCh = (state.tvNetworks || []).find(n => n.id === l.channelId);
+                      return <Text key={l.id} style={{ color: T.text, fontSize: 12, marginBottom: 2 }}>· {licCh?.name || 'Unknown'} · ${l.feeB.toFixed(2)}B · {l.years}y</Text>;
+                    })}
+                  </>
+                ) : null}
+              </View>
+            </View>
+          );
+        })() : null}
+
         {/* Budget vs Profit */}
         {m.status === 'released' ? (
           <>
@@ -581,7 +626,24 @@ export default function MovieDetail() {
                 <View style={[pubS.card, { maxHeight: '88%' }]}>
                   <ScrollView contentContainerStyle={{ paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
                     <Text style={pubS.title}>License "{m.title}" to Streaming Services</Text>
-                    <Text style={pubS.sub}>Publish a license offer for this movie to ALL {rivalSvcs.length} rival streaming services. Each will counter with their best terms — you decide which to accept in Deals & Offers.</Text>
+                    <Text style={pubS.sub}>Pick rival services (none = ALL). Each chosen one will counter with their best terms — accept in Deals & Offers. Tier assignment is at the rival's discretion.</Text>
+
+                    {/* V41 — Target service multi-select */}
+                    <Text style={pubS.fieldLbl}>TARGETS ({pubTargets.length === 0 ? `all ${rivalSvcs.length}` : pubTargets.length})</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6, marginBottom: 4 }}>
+                      <TouchableOpacity onPress={() => setPubTargets([])} style={[pubS.exclChip, pubTargets.length === 0 && { backgroundColor: T.cyan, borderColor: T.cyan }, { paddingVertical: 6, paddingHorizontal: 10, marginTop: 0 }]} testID="pub-target-all">
+                        <MaterialCommunityIcons name="select-all" size={14} color={pubTargets.length === 0 ? T.cardDark : T.cyan} />
+                        <Text style={[pubS.exclTxt, pubTargets.length === 0 && { color: T.cardDark }, { fontSize: 11 }]}>ALL</Text>
+                      </TouchableOpacity>
+                      {rivalSvcs.map(sv => {
+                        const sel = pubTargets.includes(sv.id);
+                        return (
+                          <TouchableOpacity key={sv.id} onPress={() => setPubTargets(prev => prev.includes(sv.id) ? prev.filter(x => x !== sv.id) : [...prev, sv.id])} style={[pubS.exclChip, sel && { backgroundColor: T.magenta, borderColor: T.magenta }, { paddingVertical: 6, paddingHorizontal: 10, marginTop: 0 }]} testID={`pub-target-${sv.id}`}>
+                            <Text style={[pubS.exclTxt, sel && { color: T.cardDark }, { fontSize: 11 }]}>{sv.name}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
 
                     <Text style={pubS.fieldLbl}>YEARS (1–10)</Text>
                     <TextInput value={pubYears} onChangeText={(v) => { const nv = v.replace(/[^0-9]/g, ''); setPubYears(nv); const f = quoteBulkCatalogValue([m.id], parseInt(nv || '0', 10) || 0); setPubPrice((pubExclusive ? f * 1.25 : f).toFixed(2)); }} keyboardType="numeric" maxLength={2} style={pubS.inp} testID="pub-years" />
@@ -615,7 +677,9 @@ export default function MovieDetail() {
                         if (rivalSvcs.length === 0) { uiAlert('No rivals', 'No rival streaming services available.'); return; }
                         if (yrs < 1 || yrs > 10) { uiAlert('Invalid', 'Years must be 1–10.'); return; }
                         if (priceB <= 0) { uiAlert('Invalid', 'Set a price.'); return; }
-                        const targetIds = Array.from(new Set(rivalSvcs.map(sv => sv.studioId)));
+                        // V41 — Honour target service multi-select; empty = all rivals
+                        const selectedSvcs = pubTargets.length > 0 ? rivalSvcs.filter(sv => pubTargets.includes(sv.id)) : rivalSvcs;
+                        const targetIds = Array.from(new Set(selectedSvcs.map(sv => sv.studioId)));
                         const r = broadcastBulkCatalogLicense({
                           targetStudioIds: targetIds,
                           priceB,

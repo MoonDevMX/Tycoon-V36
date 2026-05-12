@@ -13,10 +13,10 @@ const REGIONS: TVNetworkRegion[] = ['North America', 'Europe', 'Latin America', 
 const KIND_LABEL: Record<TVChannelKind, string> = { public: 'Public', cable: 'Cable', premium: 'Premium' };
 const KIND_COLOR: Record<TVChannelKind, string> = { public: T.cyan, cable: T.yellow, premium: T.magenta };
 
-type Tab = 'networks' | 'deals' | 'mine' | 'cable';
+type Tab = 'networks' | 'deals' | 'mine' | 'cable' | 'mycable';
 
 export default function TVNetworksScreen() {
-  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal, approveTVManagerProposal, rejectTVManagerProposal, setChannelPackTierPricing, renameChannelPack, setChannelPackMonthlyFee } = useGame();
+  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal, approveTVManagerProposal, rejectTVManagerProposal, setChannelPackTierPricing, renameChannelPack, setChannelPackMonthlyFee, createPlayerCableNetwork, deletePlayerCableNetwork, renamePlayerCableNetwork, addChannelToPlayerCable, removeChannelFromPlayerCable, setPlayerCableTier, addPlayerCableTier, deletePlayerCableTier } = useGame();
   // V41 — Renamed tabs: 'mine' is now displayed as "My TV Network" and absorbs the old "Deals" content.
   const [tab, setTab] = useState<Tab>('networks');
   const [regionFilter, setRegionFilter] = useState<TVNetworkRegion | 'All'>('All');
@@ -64,6 +64,17 @@ export default function TVNetworksScreen() {
   const [packEditStandard, setPackEditStandard] = useState('');
   const [packEditPremium, setPackEditPremium] = useState('');
   const [carriageProviderId, setCarriageProviderId] = useState<string | null>(null);
+  // V41 — My Cable Carriage Network state
+  const [pcnCreateOpen, setPcnCreateOpen] = useState(false);
+  const [pcnNewName, setPcnNewName] = useState('');
+  const [pcnNewRegion, setPcnNewRegion] = useState<TVNetworkRegion>('North America');
+  const [pcnManageId, setPcnManageId] = useState<string | null>(null);
+  const [pcnAddChannelOpen, setPcnAddChannelOpen] = useState(false);
+  const [pcnAddChannelId, setPcnAddChannelId] = useState<string | null>(null);
+  const [pcnAddChannelFee, setPcnAddChannelFee] = useState('0.50');
+  const [pcnEditTierId, setPcnEditTierId] = useState<string | null>(null);
+  const [pcnTierNameEdit, setPcnTierNameEdit] = useState('');
+  const [pcnTierFeeEdit, setPcnTierFeeEdit] = useState('');
   const [carriageChannelId, setCarriageChannelId] = useState<string | null>(null);
   const [carriageYears, setCarriageYears] = useState('5');
   const [carriageFee, setCarriageFee] = useState('0.50');
@@ -142,6 +153,7 @@ export default function TVNetworksScreen() {
           { k: 'networks' as Tab, label: 'Networks', icon: 'television-classic', badge: filtered.length },
           { k: 'mine' as Tab, label: 'My TV Network', icon: 'broadcast', badge: playerNets.length + deals.length },
           { k: 'cable' as Tab, label: 'Cable', icon: 'cable-data', badge: (state.cableCarriageDeals || []).filter(d => d.status === 'active').length },
+          { k: 'mycable' as Tab, label: 'My Cable', icon: 'satellite-uplink', badge: (state.playerCableNetworks || []).length },
         ]).map(t => (
           <TouchableOpacity key={t.k} style={[s.tab, tab === t.k && s.tabActive]} onPress={() => setTab(t.k)} testID={`tv-tab-${t.k}`}>
             <MaterialCommunityIcons name={t.icon as any} size={16} color={tab === t.k ? T.cardDark : T.text} />
@@ -430,7 +442,7 @@ export default function TVNetworksScreen() {
               <Text style={s.empty}>You need a Cable or Premium channel to negotiate carriage deals. Launch one in the "Mine" tab.</Text>
             ) : null}
             {filteredProv.map((p: any) => {
-              const tierColor = p.tier === 'premium' ? T.magenta : p.tier === 'standard' ? T.yellow : T.cyan;
+              const tierColor = p.tier === 'premium' ? T.magenta : p.tier === 'standard' ? T.yellow : p.tier === 'public' ? T.cyan : T.green;
               return (
                 <View key={p.id} style={s.netCard}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -443,9 +455,10 @@ export default function TVNetworksScreen() {
                     </View>
                   </View>
                   <TouchableOpacity style={[s.dealBtn, { backgroundColor: tierColor }]} onPress={() => {
-                    // V41 — Carrier only carries channels from the same region
-                    const eligibleCh = playerNets.find((n: any) => n.kind !== 'public' && n.region === p.region);
-                    if (!eligibleCh) { uiAlert('No channel in region', `You need a non-public channel in ${p.region} to negotiate carriage with ${p.name}.`); return; }
+                    // V41 — Auto-pick eligible channel: match region AND public/commercial classification
+                    const isPublicProv = p.tier === 'public';
+                    const eligibleCh = playerNets.find((n: any) => n.region === p.region && (isPublicProv ? n.kind === 'public' : n.kind !== 'public'));
+                    if (!eligibleCh) { uiAlert('No eligible channel', `${p.name} (${p.tier}) needs a ${isPublicProv ? 'public' : 'cable/premium'} channel in ${p.region}.`); return; }
                     setCarriageProviderId(p.id);
                     setCarriageChannelId(eligibleCh.id);
                     setCarriageYears('5');
@@ -461,6 +474,265 @@ export default function TVNetworksScreen() {
           </ScrollView>
         );
       })()}
+
+      {/* V41 — MY CABLE: Player runs their own cable carriage business (Dish/Sky-style) */}
+      {tab === 'mycable' && (() => {
+        const mine = state.playerCableNetworks || [];
+        return (
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 80 }}>
+            <View style={{ backgroundColor: T.cardDark, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: T.border, marginBottom: 12 }}>
+              <Text style={{ color: T.cyan, fontWeight: '900', fontSize: 12 }}>📡 MY CABLE CARRIAGE NETWORK</Text>
+              <Text style={{ color: T.textDim, fontSize: 11, marginTop: 4, lineHeight: 15 }}>Run your own Dish/Sky-style cable carrier. License rival or your own channels per-sub-per-month, package them into Basic/Standard/Premium tiers, bundle streaming services, enable PPV. Compete with the AI cable providers seeded in the Cable tab.</Text>
+            </View>
+            <TouchableOpacity style={[s.bigBtn, { backgroundColor: T.cyan }]} onPress={() => { setPcnNewName(''); setPcnNewRegion('North America'); setPcnCreateOpen(true); }} testID="pcn-create-open">
+              <MaterialCommunityIcons name="satellite-uplink" size={18} color={T.cardDark} />
+              <Text style={s.bigBtnTxt}>LAUNCH CABLE NETWORK ($0.5B)</Text>
+            </TouchableOpacity>
+            {mine.length === 0 ? (
+              <Text style={s.empty}>You don't run a cable carriage business yet. Launch one above to start licensing channels and selling tiered packages.</Text>
+            ) : mine.map((net: any) => {
+              const totalSubs = net.tiers.reduce((s: number, t: any) => s + t.subscribers, 0);
+              const weeklyRevM = net.tiers.reduce((s: number, t: any) => s + (t.subscribers * t.monthlyFeeUSD) / 4, 0);
+              const weeklyCostM = net.carriedChannelLicenses.reduce((s: number, l: any) => s + (totalSubs * l.feePerSubPerMonthUSD) / 4, 0);
+              return (
+                <View key={net.id} style={s.netCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View style={[s.kindBadge, { backgroundColor: T.cyan }]}>
+                      <Text style={s.kindBadgeTxt}>CABLE</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 8 }}>
+                      <Text style={s.netName}>{net.name}</Text>
+                      <Text style={s.netSub}>{net.region} · {totalSubs.toFixed(2)}M subs · {net.tiers.length} tiers · {net.carriedChannelLicenses.length} channels carried</Text>
+                      <Text style={[s.netSub, { color: T.green }]}>~${weeklyRevM.toFixed(2)}M/wk gross · ${weeklyCostM.toFixed(2)}M/wk carriage cost · ${(weeklyRevM - weeklyCostM).toFixed(2)}M net</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                    <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.yellow, flex: 1 }]} onPress={() => setPcnManageId(net.id)} testID={`pcn-manage-${net.id}`}>
+                      <MaterialCommunityIcons name="cog" size={16} color={T.cardDark} />
+                      <Text style={s.dealBtnTxt}>Manage</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.red, flex: 1 }]} onPress={() => {
+                      if (typeof window !== 'undefined' && (window as any).confirm) {
+                        if (!(window as any).confirm(`Close ${net.name}? You'll get a 5% salvage refund.`)) return;
+                      }
+                      const r = deletePlayerCableNetwork(net.id);
+                      if (r.error) uiAlert('Failed', r.error); else uiAlert('Closed ✓', 'Cable network shut down.');
+                    }} testID={`pcn-del-${net.id}`}>
+                      <MaterialCommunityIcons name="delete" size={16} color={T.cardDark} />
+                      <Text style={s.dealBtnTxt}>Close</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </ScrollView>
+        );
+      })()}
+
+      {/* V41 — Create Player Cable Network modal */}
+      <Modal visible={pcnCreateOpen} transparent animationType="fade" onRequestClose={() => setPcnCreateOpen(false)}>
+        <View style={s.modalBg}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Launch Cable Network</Text>
+            <Text style={s.lbl}>NAME</Text>
+            <TextInput value={pcnNewName} onChangeText={setPcnNewName} placeholder="e.g. LunaCable Plus" placeholderTextColor={T.textMute} maxLength={32} style={s.inp} testID="pcn-name-input" autoFocus />
+            <Text style={s.lbl}>REGION</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {REGIONS.map(r => (
+                <TouchableOpacity key={r} style={[s.chip, pcnNewRegion === r && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setPcnNewRegion(r)} testID={`pcn-region-${r}`}>
+                  <Text style={[s.chipTxt, pcnNewRegion === r && { color: T.cardDark }]}>{r}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.cardDark, flex: 1, paddingVertical: 12 }]} onPress={() => setPcnCreateOpen(false)}>
+                <Text style={[s.smallBtnTxt, { color: T.text }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green, flex: 1, paddingVertical: 12 }]} onPress={() => {
+                const r = createPlayerCableNetwork({ name: pcnNewName, region: pcnNewRegion });
+                if (r.error) uiAlert('Failed', r.error); else { uiAlert('Launched ✓', `${pcnNewName} is live with 0.5M founding subs.`); setPcnCreateOpen(false); }
+              }} testID="pcn-create-confirm">
+                <Text style={s.smallBtnTxt}>LAUNCH</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* V41 — Manage Player Cable Network: full-screen with channels + tiers */}
+      <Modal visible={!!pcnManageId} animationType="slide" onRequestClose={() => setPcnManageId(null)}>
+        {pcnManageId ? (() => {
+          const net = (state.playerCableNetworks || []).find((n: any) => n.id === pcnManageId);
+          if (!net) return null;
+          const eligibleChannels = (state.tvNetworks || []).filter((c: any) => c.region === net.region && !net.carriedChannelLicenses.some((l: any) => l.channelId === c.id));
+          return (
+            <SafeAreaView style={{ flex: 1, backgroundColor: T.panel }} edges={['top', 'bottom']}>
+              <View style={s.fsHeader}>
+                <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setPcnManageId(null)} testID="pcn-manage-close"><MaterialCommunityIcons name="close" size={22} color={T.text} /></TouchableOpacity>
+                <Text style={s.fsHeaderTitle} numberOfLines={1}>Manage {net.name}</Text>
+                <View style={{ width: 40 }} />
+              </View>
+              <ScrollView style={{ flex: 1, backgroundColor: T.panel }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+                <Text style={s.netSub}>{net.region} · {net.subscribers.toFixed(2)}M total subs · {net.carriedChannelLicenses.length} channels · {net.tiers.length} tiers</Text>
+
+                <Text style={s.lbl}>NETWORK NAME</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TextInput defaultValue={net.name} onChangeText={(v) => setPcnTierNameEdit(v)} maxLength={32} style={[s.inp, { flex: 1 }]} testID="pcn-rename-input" />
+                  <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.magenta, paddingHorizontal: 14 }]} onPress={() => {
+                    if (!pcnTierNameEdit.trim()) return;
+                    const r = renamePlayerCableNetwork(net.id, pcnTierNameEdit);
+                    if (r.error) uiAlert('Failed', r.error); else uiAlert('Renamed ✓', '');
+                  }} testID="pcn-rename-save"><Text style={s.dealBtnTxt}>Save</Text></TouchableOpacity>
+                </View>
+
+                <Text style={[s.lbl, { marginTop: 16 }]}>CARRIED CHANNELS ({net.carriedChannelLicenses.length}) — {net.region}</Text>
+                {net.carriedChannelLicenses.length === 0 ? (
+                  <Text style={s.empty}>No channels yet. License some below.</Text>
+                ) : net.carriedChannelLicenses.map((lic: any) => {
+                  const ch = (state.tvNetworks || []).find((c: any) => c.id === lic.channelId);
+                  if (!ch) return null;
+                  return (
+                    <View key={lic.channelId} style={s.netCard}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <View style={[s.kindBadge, { backgroundColor: KIND_COLOR[ch.kind as TVChannelKind] }]}>
+                          <Text style={s.kindBadgeTxt}>{KIND_LABEL[ch.kind as TVChannelKind]}</Text>
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 8 }}>
+                          <Text style={s.netName}>{ch.name}</Text>
+                          <Text style={s.netSub}>${lic.feePerSubPerMonthUSD.toFixed(2)}/sub/mo · {ch.subscribers}M reach · {ch.ownerStudioId === state.player.id ? 'YOUR CHANNEL' : 'rival'}</Text>
+                        </View>
+                        <TouchableOpacity onPress={() => removeChannelFromPlayerCable(net.id, lic.channelId)} testID={`pcn-rm-${lic.channelId}`}>
+                          <MaterialCommunityIcons name="delete" size={18} color={T.red} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+                {eligibleChannels.length > 0 ? (
+                  <TouchableOpacity style={[s.bigBtn, { backgroundColor: T.cyan, marginTop: 8 }]} onPress={() => { setPcnAddChannelId(eligibleChannels[0].id); setPcnAddChannelFee('0.50'); setPcnAddChannelOpen(true); }} testID="pcn-add-channel-open">
+                    <MaterialCommunityIcons name="plus" size={18} color={T.cardDark} />
+                    <Text style={s.bigBtnTxt}>LICENSE A CHANNEL ({eligibleChannels.length} available)</Text>
+                  </TouchableOpacity>
+                ) : <Text style={s.netHint}>All {net.region} channels already carried.</Text>}
+
+                <Text style={[s.lbl, { marginTop: 16 }]}>SUBSCRIPTION TIERS ({net.tiers.length})</Text>
+                {net.tiers.map((tier: any) => (
+                  <View key={tier.id} style={s.netCard}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.netName}>{tier.name} — ${tier.monthlyFeeUSD.toFixed(2)}/mo</Text>
+                        <Text style={s.netSub}>{tier.subscribers.toFixed(2)}M subs · {tier.channelIds.length} channels {tier.ppvEnabled ? '· PPV' : ''}</Text>
+                      </View>
+                      <TouchableOpacity onPress={() => deletePlayerCableTier(net.id, tier.id)} testID={`pcn-tier-del-${tier.id}`}>
+                        <MaterialCommunityIcons name="delete" size={18} color={T.red} />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                      <Text style={{ color: T.textDim, fontSize: 10, fontWeight: '900' }}>PRICE $</Text>
+                      <TextInput defaultValue={String(tier.monthlyFeeUSD)} onEndEditing={(e) => {
+                        const v = parseFloat((e.nativeEvent.text || '').replace(/[^0-9.]/g, '')) || 0;
+                        setPlayerCableTier(net.id, tier.id, { monthlyFeeUSD: v });
+                      }} keyboardType="decimal-pad" maxLength={6} style={[s.inp, { flex: 1, paddingVertical: 6, marginTop: 0 }]} testID={`pcn-tier-price-${tier.id}`} />
+                      <TouchableOpacity onPress={() => setPlayerCableTier(net.id, tier.id, { ppvEnabled: !tier.ppvEnabled })} style={[s.dealBtn, { backgroundColor: tier.ppvEnabled ? T.green : T.textMute, paddingHorizontal: 10 }]} testID={`pcn-tier-ppv-${tier.id}`}>
+                        <MaterialCommunityIcons name={tier.ppvEnabled ? 'check' : 'close'} size={14} color={T.cardDark} />
+                        <Text style={[s.dealBtnTxt, { fontSize: 10 }]}>PPV</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text style={[s.netHint, { marginTop: 6 }]}>CHANNELS IN THIS TIER (tap to toggle):</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                      {net.carriedChannelLicenses.map((lic: any) => {
+                        const ch = (state.tvNetworks || []).find((c: any) => c.id === lic.channelId);
+                        if (!ch) return null;
+                        const sel = tier.channelIds.includes(lic.channelId);
+                        return (
+                          <TouchableOpacity key={lic.channelId} style={[s.chip, sel && { backgroundColor: T.green, borderColor: T.green }]} onPress={() => {
+                            const next = sel ? tier.channelIds.filter((x: string) => x !== lic.channelId) : [...tier.channelIds, lic.channelId];
+                            setPlayerCableTier(net.id, tier.id, { channelIds: next });
+                          }} testID={`pcn-tier-ch-${tier.id}-${lic.channelId}`}>
+                            <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>{ch.name}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                    {(state.streamingServices || []).filter((sv: any) => sv.studioId === state.player.id).length > 0 ? (
+                      <>
+                        <Text style={[s.netHint, { marginTop: 8 }]}>BUNDLE STREAMING (own only):</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                          {(state.streamingServices || []).filter((sv: any) => sv.studioId === state.player.id).map((sv: any) => {
+                            const sel = (tier.includedStreamingServiceIds || []).includes(sv.id);
+                            return (
+                              <TouchableOpacity key={sv.id} style={[s.chip, sel && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => {
+                                const cur: string[] = tier.includedStreamingServiceIds || [];
+                                const next = sel ? cur.filter(x => x !== sv.id) : [...cur, sv.id];
+                                setPlayerCableTier(net.id, tier.id, { includedStreamingServiceIds: next });
+                              }} testID={`pcn-tier-sv-${tier.id}-${sv.id}`}>
+                                <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>{sv.name}</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </>
+                    ) : null}
+                  </View>
+                ))}
+                <TouchableOpacity style={[s.bigBtn, { backgroundColor: T.yellow, marginTop: 8 }]} onPress={() => {
+                  const r = addPlayerCableTier(net.id, `Tier ${net.tiers.length + 1}`, 24.99);
+                  if (r.error) uiAlert('Failed', r.error);
+                }} testID="pcn-tier-add">
+                  <MaterialCommunityIcons name="plus" size={18} color={T.cardDark} />
+                  <Text style={s.bigBtnTxt}>ADD TIER</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </SafeAreaView>
+          );
+        })() : null}
+      </Modal>
+
+      {/* V41 — Add channel to player cable network modal */}
+      <Modal visible={pcnAddChannelOpen} transparent animationType="fade" onRequestClose={() => setPcnAddChannelOpen(false)}>
+        <View style={s.modalBg}>
+          <View style={[s.modalCard, { maxHeight: '80%' }]}>
+            <Text style={s.modalTitle}>License Channel for Cable</Text>
+            {pcnManageId ? (() => {
+              const net = (state.playerCableNetworks || []).find((n: any) => n.id === pcnManageId);
+              if (!net) return null;
+              const eligibleChannels = (state.tvNetworks || []).filter((c: any) => c.region === net.region && !net.carriedChannelLicenses.some((l: any) => l.channelId === c.id));
+              return (
+                <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
+                  <Text style={s.netHint}>Pick a channel from {net.region} and set the per-sub-per-month fee you'll pay the channel owner ($0–5).</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                    {eligibleChannels.map((ch: any) => {
+                      const sel = pcnAddChannelId === ch.id;
+                      return (
+                        <TouchableOpacity key={ch.id} style={[s.chip, sel && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setPcnAddChannelId(ch.id)} testID={`pcn-addch-${ch.id}`}>
+                          <Text style={[s.chipTxt, sel && { color: T.cardDark }]}>{ch.name} · {ch.kind}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={[s.lbl, { marginTop: 12 }]}>FEE — $ PER SUB PER MONTH</Text>
+                  <TextInput value={pcnAddChannelFee} onChangeText={v => setPcnAddChannelFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={5} style={s.inp} testID="pcn-addch-fee" />
+                </ScrollView>
+              );
+            })() : null}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.cardDark, flex: 1, paddingVertical: 12 }]} onPress={() => setPcnAddChannelOpen(false)}>
+                <Text style={[s.smallBtnTxt, { color: T.text }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green, flex: 1, paddingVertical: 12 }]} onPress={() => {
+                if (!pcnManageId || !pcnAddChannelId) return;
+                const fee = parseFloat(pcnAddChannelFee) || 0;
+                const r = addChannelToPlayerCable(pcnManageId, pcnAddChannelId, fee);
+                if (r.error) uiAlert('Failed', r.error); else { uiAlert('Channel licensed ✓', `Carrying at $${fee.toFixed(2)}/sub/mo.`); setPcnAddChannelOpen(false); }
+              }} testID="pcn-addch-confirm">
+                <Text style={s.smallBtnTxt}>LICENSE</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+
       <Modal visible={!!dealNetId} animationType="slide" onRequestClose={() => setDealNetId(null)}>
         {dealNetId ? (() => {
           const net = networks.find((n: any) => n.id === dealNetId);
@@ -611,23 +883,38 @@ export default function TVNetworksScreen() {
                   </>
                 ) : <Text style={[s.netHint, { marginTop: 12 }]}>Public channels are ad-supported (no subscription fee). Revenue comes from sub growth tied to programming.</Text>}
 
-                <Text style={s.lbl}>PROGRAMMING — Broadcast Your Movies ({progPicks.length} on-air)</Text>
-                <Text style={s.netHint}>Adding 5+ titles unlocks +1%/wk subscriber growth. Empty channels lose subs.</Text>
-                {state.movies.filter(m => m.studioId === state.player.id && m.status === 'released').length === 0 ? (
-                  <Text style={s.empty}>No released movies yet to broadcast.</Text>
-                ) : state.movies.filter(m => m.studioId === state.player.id && m.status === 'released').map(m => {
-                  const selected = progPicks.includes(m.id);
-                  return (
-                    <TouchableOpacity key={m.id} style={[s.movieRow, selected && { borderColor: T.green, backgroundColor: 'rgba(166,226,46,0.18)' }]}
-                      onPress={() => setProgPicks(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])} testID={`prog-pick-${m.id}`}>
-                      <MaterialCommunityIcons name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={selected ? T.green : T.textMute} />
-                      <View style={{ flex: 1, marginLeft: 8 }}>
-                        <Text style={s.movieTxt} numberOfLines={1}>{m.title}</Text>
-                        <Text style={s.movieSub}>Rated {m.rating} · {m.type} · Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
+                <Text style={s.lbl}>PROGRAMMING — Broadcast Movies ({progPicks.length} on-air)</Text>
+                <Text style={s.netHint}>Adding 5+ titles unlocks +1%/wk subscriber growth. Empty channels lose subs. V41: includes your movies AND any licensed-in content from your network — re-arrange freely.</Text>
+                {(() => {
+                  // V41 — Build pool: player's released movies + ALL movies covered by player's active channel content licenses (network-wide pool)
+                  const ownMovies = state.movies.filter(m => m.studioId === state.player.id && m.status === 'released');
+                  const licMovieIds = new Set<string>();
+                  (state.channelContentLicenses || []).forEach(l => {
+                    if (l.status !== 'active') return;
+                    const licCh = (state.tvNetworks || []).find(n => n.id === l.channelId);
+                    if (!licCh || licCh.ownerStudioId !== state.player.id) return;
+                    l.movieIds.forEach(mid => licMovieIds.add(mid));
+                  });
+                  const licMovies = state.movies.filter(m => licMovieIds.has(m.id) && m.status === 'released' && m.studioId !== state.player.id);
+                  const allPool = [...ownMovies, ...licMovies];
+                  if (allPool.length === 0) {
+                    return <Text style={s.empty}>No released movies yet. Make movies or license content from rival studios.</Text>;
+                  }
+                  return allPool.map(m => {
+                    const selected = progPicks.includes(m.id);
+                    const isLic = m.studioId !== state.player.id;
+                    return (
+                      <TouchableOpacity key={m.id} style={[s.movieRow, selected && { borderColor: T.green, backgroundColor: 'rgba(166,226,46,0.18)' }]}
+                        onPress={() => setProgPicks(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])} testID={`prog-pick-${m.id}`}>
+                        <MaterialCommunityIcons name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={selected ? T.green : T.textMute} />
+                        <View style={{ flex: 1, marginLeft: 8 }}>
+                          <Text style={s.movieTxt} numberOfLines={1}>{m.title}{isLic ? ' · LICENSED' : ''}</Text>
+                          <Text style={s.movieSub}>Rated {m.rating} · {m.type} · Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  });
+                })()}
                 <TouchableOpacity style={[s.dealBtn, { backgroundColor: T.cyan, marginTop: 12 }]} onPress={() => {
                   const r = setChannelProgramming(manageChannelId, progPicks);
                   if (r.error) uiAlert('Failed', r.error); else uiAlert('Programming saved ✓', `${progPicks.length} title${progPicks.length !== 1 ? 's' : ''} now on-air.`);
@@ -638,17 +925,7 @@ export default function TVNetworksScreen() {
 
                 {ch.kind !== 'public' ? (
                   <>
-                    <Text style={s.lbl}>CABLE OPERATOR DISTRIBUTION ({cableCount}/4)</Text>
-                    <Text style={s.netHint}>Each cable distribution deal boosts your subscriber base by +15% one-time. Max 4 deals.</Text>
-                    <TouchableOpacity style={[s.dealBtn, { backgroundColor: cableCount >= 4 ? T.textMute : T.magenta, marginTop: 6 }]}
-                      disabled={cableCount >= 4}
-                      onPress={() => {
-                        const r = signCableDistributionDeal(manageChannelId);
-                        if (r.error) uiAlert('Failed', r.error); else uiAlert('Cable deal signed ✓', `Paid $${r.costB?.toFixed(2)}B · subscribers +15%.`);
-                      }} testID="cable-sign">
-                      <MaterialCommunityIcons name="cable-data" size={16} color={T.cardDark} />
-                      <Text style={s.dealBtnTxt}>{cableCount >= 4 ? 'Maxed' : `Sign Cable Deal — $${nextCableCost.toFixed(2)}B`}</Text>
-                    </TouchableOpacity>
+                    {/* V41 — Deprecated cable distribution +15% removed; cable carriage tab now handles this properly */}
                   </>
                 ) : null}
               </ScrollView>
@@ -766,17 +1043,48 @@ export default function TVNetworksScreen() {
                   ))}
                 </View>
 
-                <Text style={s.lbl}>SELECT MOVIES ({licensePicks.length} picked)</Text>
+                {/* V41 — Bulk-select toolbar (mirrors catalog pack UX) */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
+                  <Text style={s.lbl}>SELECT MOVIES ({licensePicks.length} of {rivalMovies.length})</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.cyan, paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => setLicensePicks(rivalMovies.map(m => m.id))} testID="lic-pick-all">
+                      <Text style={s.smallBtnTxt}>Select All</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.textMute, paddingHorizontal: 10, paddingVertical: 6 }]} onPress={() => setLicensePicks([])} testID="lic-pick-clear">
+                      <Text style={[s.smallBtnTxt, { color: T.cardDark }]}>Clear</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4, marginBottom: 8 }}>
+                  {[5, 10, 25].map(n => (
+                    <TouchableOpacity key={`n${n}`} style={[s.chip, { paddingVertical: 6 }]} onPress={() => {
+                      const latest = [...rivalMovies].sort((a, b) => (b.releaseYear * 100 + (b.releaseWeek || 0)) - (a.releaseYear * 100 + (a.releaseWeek || 0))).slice(0, n).map(m => m.id);
+                      setLicensePicks(latest);
+                    }} testID={`lic-pick-latest-${n}`}>
+                      <Text style={s.chipTxt}>Latest {n}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {[5, 10, 25].map(n => (
+                    <TouchableOpacity key={`bo${n}`} style={[s.chip, { paddingVertical: 6 }]} onPress={() => {
+                      const top = [...rivalMovies].sort((a, b) => b.boxOffice - a.boxOffice).slice(0, n).map(m => m.id);
+                      setLicensePicks(top);
+                    }} testID={`lic-pick-topbo-${n}`}>
+                      <Text style={s.chipTxt}>Top {n} BO</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
                 {rivalMovies.length === 0 ? (
                   <Text style={s.empty}>No eligible released movies from this rival.</Text>
                 ) : rivalMovies.map(m => {
                   const sel = licensePicks.includes(m.id);
+                  // V41 — Already licensed on THIS channel?
+                  const alreadyLic = (state.channelContentLicenses || []).some(l => l.channelId === licenseChannelId && l.status === 'active' && l.movieIds.includes(m.id));
                   return (
-                    <TouchableOpacity key={m.id} style={[s.movieRow, sel && { borderColor: T.green, backgroundColor: 'rgba(166,226,46,0.18)' }]}
+                    <TouchableOpacity key={m.id} disabled={alreadyLic} style={[s.movieRow, sel && { borderColor: T.green, backgroundColor: 'rgba(166,226,46,0.18)' }, alreadyLic && { opacity: 0.5 }]}
                       onPress={() => setLicensePicks(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])} testID={`lic-pick-${m.id}`}>
-                      <MaterialCommunityIcons name={sel ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={sel ? T.green : T.textMute} />
+                      <MaterialCommunityIcons name={alreadyLic ? 'check-circle' : sel ? 'checkbox-marked' : 'checkbox-blank-outline'} size={18} color={alreadyLic ? T.green : sel ? T.green : T.textMute} />
                       <View style={{ flex: 1, marginLeft: 8 }}>
-                        <Text style={s.movieTxt} numberOfLines={1}>{m.title}</Text>
+                        <Text style={s.movieTxt} numberOfLines={1}>{m.title}{alreadyLic ? '  · already licensed' : ''}</Text>
                         <Text style={s.movieSub}>Y{m.releaseYear} · {m.criticScore}/100 · ${m.boxOffice.toFixed(2)}B BO</Text>
                       </View>
                     </TouchableOpacity>
@@ -955,9 +1263,9 @@ export default function TVNetworksScreen() {
               <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
                 <Text style={s.netSub}>{prov.region} · {(prov as any).tier.toUpperCase()} TIER · {prov.subscribers}M subs · {prov.reputation}/100 rep</Text>
 
-                <Text style={s.lbl}>YOUR CHANNEL (region must match · {prov.region})</Text>
+                <Text style={s.lbl}>YOUR CHANNEL ({prov.region} · {(prov as any).tier === 'public' ? 'public only' : 'cable/premium only'})</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-                  {playerNets.filter((n: any) => n.kind !== 'public' && n.region === prov.region).map((n: any) => (
+                  {playerNets.filter((n: any) => n.region === prov.region && ((prov as any).tier === 'public' ? n.kind === 'public' : n.kind !== 'public')).map((n: any) => (
                     <TouchableOpacity key={n.id} style={[s.chip, carriageChannelId === n.id && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => {
                       setCarriageChannelId(n.id);
                       const nq = quoteCableCarriageDeal({ providerId: carriageProviderId, channelId: n.id, years: yrs });
