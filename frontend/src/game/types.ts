@@ -328,7 +328,10 @@ export interface PlayerCableNetwork {
     name: string;
     monthlyFeeUSD: number;
     channelIds: string[];         // subset of carried channels
-    includedStreamingServiceIds?: string[]; // bundled streaming benefit (own services only)
+    includedStreamingServiceIds?: string[]; // bundled streaming benefit (own services only) — DEPRECATED, kept for backward-compat
+    // V42c — Per-cable-tier streaming bundle: each entry is one service + one of its tiers.
+    // Premium cable tier can bundle the streaming service's premium tier; basic cable bundles basic.
+    includedStreamingTiers?: { serviceId: string; tierId: string }[];
     includedChannelPackIds?: string[]; // V42b — bundled channel packs as premium tier add-ons (own packs only)
     ppvEnabled?: boolean;
     subscribers: number;

@@ -4710,7 +4710,14 @@ export function addChannelToPlayerCable(state: GameState, networkId: string, cha
   if (net.carriedChannelLicenses.some(c => c.channelId === channelId)) return { state, error: 'Already carrying this channel.' };
   if (feePerSubPerMonthUSD < 0 || feePerSubPerMonthUSD > 5) return { state, error: 'Fee must be $0–5 per sub per month.' };
   const newLic = { channelId, feePerSubPerMonthUSD, signedWeek: state.week, signedYear: state.year, years: 3 };
-  const playerCableNetworks = (state.playerCableNetworks || []).map(n => n.id === networkId ? { ...n, carriedChannelLicenses: [...n.carriedChannelLicenses, newLic] } : n);
+  // V42c — Default: when a channel is licensed, add it to ALL tiers automatically.
+  // Premium channels get added to all tiers (player can remove from cheaper tiers manually).
+  // This matches the user's "default toggled in, tap to remove" UX expectation.
+  const playerCableNetworks = (state.playerCableNetworks || []).map(n => n.id === networkId ? {
+    ...n,
+    carriedChannelLicenses: [...n.carriedChannelLicenses, newLic],
+    tiers: n.tiers.map(t => t.channelIds.includes(channelId) ? t : { ...t, channelIds: [...t.channelIds, channelId] }),
+  } : n);
   return { state: { ...state, playerCableNetworks } };
 }
 
@@ -4719,7 +4726,7 @@ export function removeChannelFromPlayerCable(state: GameState, networkId: string
   return { state: { ...state, playerCableNetworks } };
 }
 
-export function setPlayerCableTier(state: GameState, networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; includedChannelPackIds?: string[]; ppvEnabled?: boolean }): { state: GameState; error?: string } {
+export function setPlayerCableTier(state: GameState, networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; includedStreamingTiers?: { serviceId: string; tierId: string }[]; includedChannelPackIds?: string[]; ppvEnabled?: boolean }): { state: GameState; error?: string } {
   if (patch.name !== undefined && (!patch.name.trim() || patch.name.length > 32)) return { state, error: 'Tier name 1-32 chars.' };
   if (patch.monthlyFeeUSD !== undefined && (patch.monthlyFeeUSD < 0 || patch.monthlyFeeUSD > 200)) return { state, error: 'Fee must be $0–200.' };
   const cleanPatch = patch.name !== undefined ? { ...patch, name: patch.name.trim() } : patch;
