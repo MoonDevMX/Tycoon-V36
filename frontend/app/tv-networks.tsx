@@ -78,6 +78,8 @@ export default function TVNetworksScreen() {
   const [pcnSortBy, setPcnSortBy] = useState<'reputation' | 'subscribers' | 'name'>('reputation');
   // V42c — Tier configurator: track which auto-packs are expanded for inline editing
   const [expandedAutoPacks, setExpandedAutoPacks] = useState<Set<string>>(new Set());
+  // V42d — Collapse carried channels list (takes lots of room with many channels)
+  const [carriedCollapsed, setCarriedCollapsed] = useState<Set<string>>(new Set());
   const [pcnEditTierId, setPcnEditTierId] = useState<string | null>(null);
   const [pcnTierNameEdit, setPcnTierNameEdit] = useState('');
   const [pcnTierFeeEdit, setPcnTierFeeEdit] = useState('');
@@ -85,6 +87,16 @@ export default function TVNetworksScreen() {
   const [carriageYears, setCarriageYears] = useState('5');
   const [carriageFee, setCarriageFee] = useState('0.50');
   const [cableRegion, setCableRegion] = useState<TVNetworkRegion | 'All'>('All');
+  // V39 — TV Manager proposals modal state (must be defined BEFORE any conditional return to satisfy Rules of Hooks)
+  const [mgrOpen, setMgrOpen] = useState(false);
+
+  // V42d — ALL hooks must come before the `if (!state) return null` check.
+  // Compute `filtered` networks via useMemo here (safely handling null state).
+  const filtered = useMemo(() => {
+    if (!state) return [];
+    const allNets = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED.map(n => ({ ...n })) as any;
+    return allNets.filter((n: any) => (regionFilter === 'All' || n.region === regionFilter) && (kindFilter === 'All' || n.kind === kindFilter) && !n.ownerStudioId);
+  }, [state, regionFilter, kindFilter]);
 
 
   if (!state) return null;
@@ -94,8 +106,6 @@ export default function TVNetworksScreen() {
   const playerNets = networks.filter((n: any) => n.ownerStudioId === state.player.id);
   const deals = state.tvNetworkDeals || [];
   const myReleased = state.movies.filter(m => m.studioId === state.player.id && m.status === 'released');
-
-  const filtered = useMemo(() => networks.filter((n: any) => (regionFilter === 'All' || n.region === regionFilter) && (kindFilter === 'All' || n.kind === kindFilter) && !n.ownerStudioId), [networks, regionFilter, kindFilter]);
 
   const openDealModal = (netId: string) => {
     setDealNetId(netId);
@@ -129,7 +139,6 @@ export default function TVNetworksScreen() {
   };
 
   // V39 — TV Manager proposals modal state
-  const [mgrOpen, setMgrOpen] = useState(false);
   const mgrProposals = state?.tvManagerProposals || [];
 
   const submitCreate = () => {
@@ -158,8 +167,8 @@ export default function TVNetworksScreen() {
         {([
           { k: 'networks' as Tab, label: 'Networks', icon: 'television-classic', badge: filtered.length },
           { k: 'mine' as Tab, label: 'My TV Network', icon: 'broadcast', badge: playerNets.length + deals.length },
-          { k: 'cable' as Tab, label: 'Cable', icon: 'cable-data', badge: (state.cableCarriageDeals || []).filter(d => d.status === 'active').length },
           { k: 'mycable' as Tab, label: 'My Cable', icon: 'satellite-uplink', badge: (state.playerCableNetworks || []).length },
+          { k: 'cable' as Tab, label: 'Cable', icon: 'cable-data', badge: (state.cableCarriageDeals || []).filter(d => d.status === 'active').length },
         ]).map(t => (
           <TouchableOpacity key={t.k} style={[s.tab, tab === t.k && s.tabActive]} onPress={() => setTab(t.k)} testID={`tv-tab-${t.k}`}>
             <MaterialCommunityIcons name={t.icon as any} size={16} color={tab === t.k ? T.cardDark : T.text} />
@@ -591,10 +600,19 @@ export default function TVNetworksScreen() {
                   }} testID="pcn-rename-save"><Text style={s.dealBtnTxt}>Save</Text></TouchableOpacity>
                 </View>
 
-                <Text style={[s.lbl, { marginTop: 16 }]}>CARRIED CHANNELS ({net.carriedChannelLicenses.length}) — {net.region}</Text>
-                {net.carriedChannelLicenses.length === 0 ? (
-                  <Text style={s.empty}>No channels yet. License some below.</Text>
-                ) : net.carriedChannelLicenses.map((lic: any) => {
+                {/* V42d — Collapsible carried channels list (takes too much space with many channels) */}
+                <TouchableOpacity style={{ marginTop: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: T.cardDark, padding: 12, borderRadius: 8, borderWidth: 1.5, borderColor: T.border }} onPress={() => {
+                  const next = new Set(carriedCollapsed);
+                  if (next.has(net.id)) next.delete(net.id); else next.add(net.id);
+                  setCarriedCollapsed(next);
+                }} testID={`pcn-carried-toggle-${net.id}`}>
+                  <Text style={[s.lbl, { marginTop: 0 }]}>CARRIED CHANNELS ({net.carriedChannelLicenses.length}) — {net.region}</Text>
+                  <MaterialCommunityIcons name={carriedCollapsed.has(net.id) ? 'chevron-down' : 'chevron-up'} size={22} color={T.text} />
+                </TouchableOpacity>
+                {!carriedCollapsed.has(net.id) ? (
+                  net.carriedChannelLicenses.length === 0 ? (
+                    <Text style={s.empty}>No channels yet. License some below.</Text>
+                  ) : net.carriedChannelLicenses.map((lic: any) => {
                   const ch = (state.tvNetworks || []).find((c: any) => c.id === lic.channelId);
                   if (!ch) return null;
                   return (
@@ -607,13 +625,16 @@ export default function TVNetworksScreen() {
                           <Text style={s.netName}>{ch.name}</Text>
                           <Text style={s.netSub}>${lic.feePerSubPerMonthUSD.toFixed(2)}/sub/mo · {ch.subscribers}M reach · {ch.ownerStudioId === state.player.id ? 'YOUR CHANNEL' : 'rival'}</Text>
                         </View>
-                        <TouchableOpacity onPress={() => removeChannelFromPlayerCable(net.id, lic.channelId)} testID={`pcn-rm-${lic.channelId}`}>
-                          <MaterialCommunityIcons name="delete" size={18} color={T.red} />
+                        <TouchableOpacity onPress={() => removeChannelFromPlayerCable(net.id, lic.channelId)} testID={`pcn-rm-${lic.channelId}`} style={{ padding: 12 }}>
+                          <MaterialCommunityIcons name="delete" size={22} color={T.red} />
                         </TouchableOpacity>
                       </View>
                     </View>
                   );
-                })}
+                  })
+                ) : (
+                  <Text style={[s.netHint, { paddingHorizontal: 12, marginTop: 6 }]}>Tap header above to show the full list.</Text>
+                )}
                 {eligibleChannels.length > 0 ? (
                   <TouchableOpacity style={[s.bigBtn, { backgroundColor: T.cyan, marginTop: 8 }]} onPress={() => { setPcnAddChannelId(eligibleChannels[0].id); setPcnAddChannelFee('0.50'); setPcnAddChannelOpen(true); }} testID="pcn-add-channel-open">
                     <MaterialCommunityIcons name="plus" size={18} color={T.cardDark} />
@@ -623,7 +644,7 @@ export default function TVNetworksScreen() {
 
                 <Text style={[s.lbl, { marginTop: 16 }]}>SUBSCRIPTION TIERS ({net.tiers.length})</Text>
                 {net.tiers.map((tier: any) => (
-                  <View key={tier.id} style={s.netCard}>
+                  <View key={tier.id} style={[s.netCard, { padding: 16, marginBottom: 14, borderWidth: 2 }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                       <View style={{ flex: 1 }}>
                         {/* V42b — Editable tier name (was readonly) */}
@@ -634,62 +655,57 @@ export default function TVNetworksScreen() {
                             if (v && v !== tier.name) setPlayerCableTier(net.id, tier.id, { name: v });
                           }}
                           maxLength={32}
-                          style={{ color: T.text, fontSize: 14, fontWeight: '900', backgroundColor: T.cardDark, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: T.border }}
+                          style={{ color: T.text, fontSize: 17, fontWeight: '900', backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 8, borderWidth: 2, borderColor: T.border }}
                           testID={`pcn-tier-name-${tier.id}`}
                         />
-                        <Text style={[s.netSub, { marginTop: 4 }]}>${tier.monthlyFeeUSD.toFixed(2)}/mo · {tier.subscribers.toFixed(2)}M subs · {tier.channelIds.length} channels {tier.ppvEnabled ? '· PPV' : ''}</Text>
+                        <Text style={[s.netSub, { marginTop: 6, fontSize: 12 }]}>${tier.monthlyFeeUSD.toFixed(2)}/mo · {tier.subscribers.toFixed(2)}M subs · {tier.channelIds.length} channels {tier.ppvEnabled ? '· PPV' : ''}</Text>
                       </View>
-                      <TouchableOpacity onPress={() => deletePlayerCableTier(net.id, tier.id)} testID={`pcn-tier-del-${tier.id}`}>
-                        <MaterialCommunityIcons name="delete" size={18} color={T.red} />
+                      <TouchableOpacity onPress={() => deletePlayerCableTier(net.id, tier.id)} testID={`pcn-tier-del-${tier.id}`} style={{ padding: 12, marginLeft: 8 }}>
+                        <MaterialCommunityIcons name="delete" size={24} color={T.red} />
                       </TouchableOpacity>
                     </View>
-                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginTop: 8 }}>
-                      <Text style={{ color: T.textDim, fontSize: 10, fontWeight: '900' }}>PRICE $</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 12 }}>
+                      <Text style={{ color: T.textDim, fontSize: 13, fontWeight: '900' }}>PRICE $</Text>
                       <TextInput defaultValue={String(tier.monthlyFeeUSD)} onEndEditing={(e) => {
                         const v = parseFloat((e.nativeEvent.text || '').replace(/[^0-9.]/g, '')) || 0;
                         setPlayerCableTier(net.id, tier.id, { monthlyFeeUSD: v });
-                      }} keyboardType="decimal-pad" maxLength={6} style={[s.inp, { flex: 1, paddingVertical: 6, marginTop: 0 }]} testID={`pcn-tier-price-${tier.id}`} />
-                      <TouchableOpacity onPress={() => setPlayerCableTier(net.id, tier.id, { ppvEnabled: !tier.ppvEnabled })} style={[s.dealBtn, { backgroundColor: tier.ppvEnabled ? T.green : T.textMute, paddingHorizontal: 10 }]} testID={`pcn-tier-ppv-${tier.id}`}>
-                        <MaterialCommunityIcons name={tier.ppvEnabled ? 'check' : 'close'} size={14} color={T.cardDark} />
-                        <Text style={[s.dealBtnTxt, { fontSize: 10 }]}>PPV</Text>
+                      }} keyboardType="decimal-pad" maxLength={6} style={[s.inp, { flex: 1, paddingVertical: 12, paddingHorizontal: 12, fontSize: 15, marginTop: 0 }]} testID={`pcn-tier-price-${tier.id}`} />
+                      <TouchableOpacity onPress={() => setPlayerCableTier(net.id, tier.id, { ppvEnabled: !tier.ppvEnabled })} style={[s.dealBtn, { backgroundColor: tier.ppvEnabled ? T.green : T.textMute, paddingHorizontal: 16, paddingVertical: 12 }]} testID={`pcn-tier-ppv-${tier.id}`}>
+                        <MaterialCommunityIcons name={tier.ppvEnabled ? 'check' : 'close'} size={18} color={T.cardDark} />
+                        <Text style={[s.dealBtnTxt, { fontSize: 13, marginLeft: 4 }]}>PPV</Text>
                       </TouchableOpacity>
                     </View>
-                    <Text style={[s.netHint, { marginTop: 6 }]}>CHANNELS IN THIS TIER (auto-grouped sister channels — tap pack to expand/edit):</Text>
+                    <Text style={[s.netHint, { marginTop: 10, fontSize: 12, fontWeight: '900' }]}>📺 CHANNELS IN THIS TIER — tap pack to toggle all, tap "view" to expand:</Text>
                     {(() => {
                       // V42c — Auto-cluster carried channels into "sister packs" by shared name prefix.
-                      // E.g. "Pacific Sports Cable", "Pacific News Cable" → "Pacific *" pack.
-                      // Default: all channels in tier (toggle ON), tap pack to remove all, tap to expand for fine control.
                       const carried = net.carriedChannelLicenses
                         .map((lic: any) => (state.tvNetworks || []).find((c: any) => c.id === lic.channelId))
                         .filter(Boolean);
                       const groups: Record<string, any[]> = {};
                       for (const ch of carried) {
-                        // Group key = first word of name (e.g. "Pacific", "Discovery", "BBC")
                         const key = ch.name.split(' ')[0];
                         if (!groups[key]) groups[key] = [];
                         groups[key].push(ch);
                       }
                       const groupKeys = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || a.localeCompare(b));
                       return (
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                           {groupKeys.map(key => {
                             const list = groups[key];
                             if (list.length < 3) {
-                              // Singletons / pairs → render as individual chips
                               return list.map((ch: any) => {
                                 const sel = tier.channelIds.includes(ch.id);
                                 const kindColor = KIND_COLOR[ch.kind as TVChannelKind];
                                 return (
-                                  <TouchableOpacity key={ch.id} style={[s.chip, sel && { backgroundColor: T.green, borderColor: T.green }, !sel && { borderLeftWidth: 3, borderLeftColor: kindColor }]} onPress={() => {
+                                  <TouchableOpacity key={ch.id} style={[s.tcChip, sel && { backgroundColor: T.green, borderColor: T.green }, !sel && { borderLeftWidth: 5, borderLeftColor: kindColor }]} onPress={() => {
                                     const next = sel ? tier.channelIds.filter((x: string) => x !== ch.id) : [...tier.channelIds, ch.id];
                                     setPlayerCableTier(net.id, tier.id, { channelIds: next });
                                   }} testID={`pcn-tier-ch-${tier.id}-${ch.id}`}>
-                                    <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>{ch.name} · {ch.kind[0].toUpperCase()}</Text>
+                                    <Text style={[s.tcChipTxt, sel && { color: T.cardDark }]}>{ch.name} · {ch.kind[0].toUpperCase()}</Text>
                                   </TouchableOpacity>
                                 );
                               });
                             }
-                            // Group of 3+ → sister pack
                             const groupId = `${tier.id}_${key}`;
                             const isExpanded = expandedAutoPacks.has(groupId);
                             const allIds = list.map(c => c.id);
@@ -701,35 +717,34 @@ export default function TVNetworksScreen() {
                             const packTxt = allIn || partial ? T.cardDark : T.text;
                             return (
                               <View key={groupId} style={{ width: '100%' }}>
-                                <View style={{ flexDirection: 'row', gap: 4 }}>
-                                  <TouchableOpacity style={[s.chip, { backgroundColor: packBg, borderColor: packBg, paddingHorizontal: 10 }]} onPress={() => {
-                                    // Tap pack header: toggle all in/out
+                                <View style={{ flexDirection: 'row', gap: 6, marginBottom: 4 }}>
+                                  <TouchableOpacity style={[s.tcChip, { backgroundColor: packBg, borderColor: packBg, paddingHorizontal: 14, flex: 1 }]} onPress={() => {
                                     const next = allOut || partial ? [...new Set([...tier.channelIds, ...allIds])] : tier.channelIds.filter((x: string) => !allIds.includes(x));
                                     setPlayerCableTier(net.id, tier.id, { channelIds: next });
                                   }} testID={`pcn-tier-pack-${groupId}`}>
-                                    <MaterialCommunityIcons name={allIn ? 'check-all' : partial ? 'check' : 'close'} size={12} color={packTxt} />
-                                    <Text style={[s.chipTxt, { color: packTxt, marginLeft: 4, fontSize: 10, fontWeight: '900' }]}>📦 {key} Pack ({inTier.length}/{list.length})</Text>
+                                    <MaterialCommunityIcons name={allIn ? 'check-all' : partial ? 'check' : 'close'} size={18} color={packTxt} />
+                                    <Text style={[s.tcChipTxt, { color: packTxt, marginLeft: 8, fontWeight: '900' }]}>📦 {key} Pack ({inTier.length}/{list.length})</Text>
                                   </TouchableOpacity>
-                                  <TouchableOpacity style={[s.chip, { backgroundColor: T.cyan, borderColor: T.cyan, paddingHorizontal: 8 }]} onPress={() => {
+                                  <TouchableOpacity style={[s.tcChip, { backgroundColor: T.cyan, borderColor: T.cyan, paddingHorizontal: 14 }]} onPress={() => {
                                     const next = new Set(expandedAutoPacks);
                                     if (next.has(groupId)) next.delete(groupId); else next.add(groupId);
                                     setExpandedAutoPacks(next);
                                   }} testID={`pcn-tier-pack-expand-${groupId}`}>
-                                    <MaterialCommunityIcons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={12} color={T.cardDark} />
-                                    <Text style={[s.chipTxt, { color: T.cardDark, marginLeft: 2, fontSize: 9, fontWeight: '900' }]}>{isExpanded ? 'collapse' : 'view'}</Text>
+                                    <MaterialCommunityIcons name={isExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={T.cardDark} />
+                                    <Text style={[s.tcChipTxt, { color: T.cardDark, marginLeft: 4, fontWeight: '900' }]}>{isExpanded ? 'hide' : 'view'}</Text>
                                   </TouchableOpacity>
                                 </View>
                                 {isExpanded ? (
-                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginTop: 4, marginLeft: 12, paddingLeft: 6, borderLeftWidth: 2, borderLeftColor: T.border }}>
+                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6, marginLeft: 12, paddingLeft: 8, borderLeftWidth: 3, borderLeftColor: T.border }}>
                                     {list.map((ch: any) => {
                                       const sel = tier.channelIds.includes(ch.id);
                                       const kindColor = KIND_COLOR[ch.kind as TVChannelKind];
                                       return (
-                                        <TouchableOpacity key={ch.id} style={[s.chip, { paddingHorizontal: 6, paddingVertical: 3 }, sel && { backgroundColor: T.green, borderColor: T.green }, !sel && { borderLeftWidth: 2, borderLeftColor: kindColor }]} onPress={() => {
+                                        <TouchableOpacity key={ch.id} style={[s.tcChip, sel && { backgroundColor: T.green, borderColor: T.green }, !sel && { borderLeftWidth: 4, borderLeftColor: kindColor }]} onPress={() => {
                                           const next = sel ? tier.channelIds.filter((x: string) => x !== ch.id) : [...tier.channelIds, ch.id];
                                           setPlayerCableTier(net.id, tier.id, { channelIds: next });
                                         }} testID={`pcn-tier-ch-${tier.id}-${ch.id}`}>
-                                          <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 9 }]}>{ch.name.replace(key + ' ', '')} · {ch.kind[0].toUpperCase()}</Text>
+                                          <Text style={[s.tcChipTxt, sel && { color: T.cardDark }]}>{ch.name.replace(key + ' ', '')} · {ch.kind[0].toUpperCase()}</Text>
                                         </TouchableOpacity>
                                       );
                                     })}
@@ -744,17 +759,17 @@ export default function TVNetworksScreen() {
                     {/* V42b — Channel packs as tier add-ons (premium tier benefit) */}
                     {(state.channelPacks || []).filter((p: any) => p.ownerStudioId === state.player.id).length > 0 ? (
                       <>
-                        <Text style={[s.netHint, { marginTop: 8 }]}>MY CHANNEL PACKS (bundle as benefit):</Text>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                        <Text style={[s.netHint, { marginTop: 14, fontSize: 12, fontWeight: '900' }]}>🎁 MY CHANNEL PACKS (bundle as benefit):</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                           {(state.channelPacks || []).filter((p: any) => p.ownerStudioId === state.player.id).map((pack: any) => {
                             const sel = (tier.includedChannelPackIds || []).includes(pack.id);
                             return (
-                              <TouchableOpacity key={pack.id} style={[s.chip, sel && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => {
+                              <TouchableOpacity key={pack.id} style={[s.tcChip, sel && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => {
                                 const cur: string[] = tier.includedChannelPackIds || [];
                                 const next = sel ? cur.filter((x: string) => x !== pack.id) : [...cur, pack.id];
                                 setPlayerCableTier(net.id, tier.id, { includedChannelPackIds: next });
                               }} testID={`pcn-tier-pack-${tier.id}-${pack.id}`}>
-                                <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>📦 {pack.name}</Text>
+                                <Text style={[s.tcChipTxt, sel && { color: T.cardDark }]}>📦 {pack.name}</Text>
                               </TouchableOpacity>
                             );
                           })}
@@ -764,36 +779,33 @@ export default function TVNetworksScreen() {
                     {/* V42c — Streaming bundle: per-service tier picker (basic/standard/premium of each service) */}
                     {(state.streamingServices || []).filter((sv: any) => sv.studioId === state.player.id).length > 0 ? (
                       <>
-                        <Text style={[s.netHint, { marginTop: 8 }]}>BUNDLE STREAMING (pick a tier per service):</Text>
+                        <Text style={[s.netHint, { marginTop: 14, fontSize: 12, fontWeight: '900' }]}>📡 BUNDLE STREAMING (pick a tier per service):</Text>
                         {(state.streamingServices || []).filter((sv: any) => sv.studioId === state.player.id).map((sv: any) => {
                           const currentSelections: { serviceId: string; tierId: string }[] = tier.includedStreamingTiers || [];
-                          // Backward-compat: if old includedStreamingServiceIds exists, treat as "bottom tier"
                           const legacyServices: string[] = tier.includedStreamingServiceIds || [];
                           const currentTierForSvc = currentSelections.find(x => x.serviceId === sv.id)?.tierId
                             || (legacyServices.includes(sv.id) && sv.tiers && sv.tiers[0] ? sv.tiers[0].id : undefined);
                           return (
-                            <View key={sv.id} style={{ marginTop: 6 }}>
-                              <Text style={{ color: T.textDim, fontSize: 10, fontWeight: '700', marginBottom: 2 }}>{sv.name}</Text>
-                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-                                <TouchableOpacity style={[s.chip, !currentTierForSvc && { backgroundColor: T.cardDark, borderColor: T.border }]} onPress={() => {
-                                  // Remove service from bundle
+                            <View key={sv.id} style={{ marginTop: 8 }}>
+                              <Text style={{ color: T.text, fontSize: 12, fontWeight: '900', marginBottom: 4 }}>{sv.name}</Text>
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                <TouchableOpacity style={[s.tcChip, !currentTierForSvc && { backgroundColor: T.cardDark, borderColor: T.border }]} onPress={() => {
                                   const next = currentSelections.filter(x => x.serviceId !== sv.id);
                                   const nextLegacy = legacyServices.filter(x => x !== sv.id);
                                   setPlayerCableTier(net.id, tier.id, { includedStreamingTiers: next, includedStreamingServiceIds: nextLegacy });
                                 }} testID={`pcn-tier-sv-${tier.id}-${sv.id}-none`}>
-                                  <Text style={[s.chipTxt, { fontSize: 10 }]}>none</Text>
+                                  <Text style={s.tcChipTxt}>none</Text>
                                 </TouchableOpacity>
                                 {(sv.tiers || []).map((svTier: any) => {
                                   const sel = currentTierForSvc === svTier.id;
                                   return (
-                                    <TouchableOpacity key={svTier.id} style={[s.chip, sel && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => {
+                                    <TouchableOpacity key={svTier.id} style={[s.tcChip, sel && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => {
                                       const filtered = currentSelections.filter(x => x.serviceId !== sv.id);
                                       const next = [...filtered, { serviceId: sv.id, tierId: svTier.id }];
-                                      // Also keep legacy serviceIds in sync (so old code/tickers that only know about serviceIds keep working)
                                       const nextLegacy = [...new Set([...legacyServices, sv.id])];
                                       setPlayerCableTier(net.id, tier.id, { includedStreamingTiers: next, includedStreamingServiceIds: nextLegacy });
                                     }} testID={`pcn-tier-sv-${tier.id}-${sv.id}-${svTier.id}`}>
-                                      <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>{svTier.name} · ${svTier.price}/mo</Text>
+                                      <Text style={[s.tcChipTxt, sel && { color: T.cardDark }]}>{svTier.name} · ${svTier.price}/mo</Text>
                                     </TouchableOpacity>
                                   );
                                 })}
@@ -1595,8 +1607,11 @@ const s = StyleSheet.create({
   tabBadgeTxt: { color: T.cyan, fontWeight: '900', fontSize: 10 },
   sectionHint: { color: T.text, fontSize: 12, marginBottom: 10, lineHeight: 16 },
   filterLbl: { color: T.text, fontWeight: '900', fontSize: 11, marginTop: 8 },
-  chip: { backgroundColor: T.cardDark, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1.5, borderColor: T.border },
-  chipTxt: { color: T.text, fontWeight: '800', fontSize: 11 },
+  chip: { backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 14, borderWidth: 1.5, borderColor: T.border, minHeight: 36 },
+  chipTxt: { color: T.text, fontWeight: '800', fontSize: 12 },
+  // V42d — Tier-configurator chip: bigger touch target, more padding so 100+ channels don't feel cramped
+  tcChip: { backgroundColor: T.cardDark, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 2, borderColor: T.border, minHeight: 42, flexDirection: 'row', alignItems: 'center' },
+  tcChipTxt: { color: T.text, fontWeight: '800', fontSize: 13 },
   empty: { color: T.text, opacity: 0.7, fontStyle: 'italic', marginTop: 20, textAlign: 'center' },
   netCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: T.border },
   kindBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
