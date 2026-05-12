@@ -3,39 +3,51 @@
 ## What this app is
 A single-player movie/TV studio tycoon simulation built in React Native + Expo. Player runs a studio, streaming services, cable channels, owned cinemas, and a cable carriage network. Fully client-side, AsyncStorage-backed.
 
-## V42 Changes (this session — addressing user feedback from V41)
+## V42 (this session) — Cable Empire Expansion
 
-### Economy & Setup
-- **Cinema build costs halved** (small $20M→$8M, medium $50M→$22M, large $100M→$48M, mega $180M→$85M) so owned cinemas are achievable earlier
-- **Starting cash expanded** to 6 tiers: 500M / 1B / 10B / 50B / 100B / 250B (new "Tycoon Heir" tier)
-- **Manual Save Slots** — name/save/load/overwrite/delete named snapshots from the Dashboard ("Save Slots" button)
+### Channel inventory (the headline)
+- **1,200 TV channels** now seed on Day 1 (was ~30). **200 per region × 6 regions** with 30/50/20 ratio:
+  - 60 public + 100 cable + 40 premium per region
+  - Verified live: `{"total":1200,"byRegion":{"North America":200,"Europe":200,"Latin America":200,"Asia":200,"Oceania":200,"Africa":200},"byKind":{"public":360,"cable":600,"premium":240}}`
+- Procedural generator uses region-themed prefixes + genre flavor + kind-specific suffixes to keep names varied
+- `ensureTVNetworks` now runs in `newGame()`, on save load, and every tick — backfills new channels into older saves seamlessly
 
-### Cable / TV Channel Expansion
-- **~210 TV channels** seeded across 6 regions (was ~30). Ratio per region: ~10 public / 17 cable / 7 premium (30% / 50% / 20%)
-- Existing saves auto-merge new channels on load (via `ensureTVNetworks` in load + tick)
-- **License-channel-for-cable modal** now sorts by kind (public → cable → premium) with quick-filter chips
-- Channel kind shown as left-border accent on each chip for at-a-glance scanning
+### Cable carriage UI (major rebuild)
+- **Bulk multi-select licensing** — pick many channels at once, single fee applied to all. "Select All Visible" / "Clear" actions.
+- **Search by name** input (essential with 200 channels per region)
+- **Kind filter chips** (All / Public / Cable / Premium) + **sort chips** (reputation / subscribers / name)
+- Each chip shows colored left-border for kind, subscriber count inline
+- Display capped at 60 channels with "X of Y, refine search" hint to keep UI responsive
+- Bulk LICENSE button shows count: "LICENSE SELECTED (12)"
 
-### Channel Packs
-- **Delete channels from pack** (keeps minimum 2)
-- **Add more owned channels to existing pack**
-- New sim actions: `addChannelToPack`, `removeChannelFromPack`
+### Cable tier UI (renaming + add-ons)
+- **Editable tier name** (TextInput defaultValue, was readonly Text) — the rename the user kept asking for
+- **Channel pack tier add-on** — bundle owned packs into specific tiers as premium benefits (premium tier gets premium packs)
+- New `includedChannelPackIds` field on `PlayerCableTier`
+- `setPlayerCableTier` now accepts name patches with validation (1-32 chars)
 
-### AI Franchise Discipline (less mega-franchise spam)
-- **Seeded history**: trilogy-favoured distribution (45% chance of exactly 3 films, peaks at 3-5)
-- **AI weekly production**: franchises ≥5 films skipped 70% of time; trilogies weighted heaviest in picker
-- Originals more likely (probability of using existing franchise lowered 60%→45%)
+### Channel packs
+- **Delete / add channels** to existing packs (min 2)
+- Owner-only enforcement
 
-## Known V41 items still in queue (not yet addressed this session)
-- Bulk-licensing UI for cable carriage (sim layer supports it, UI is per-channel)
-- License whole network as single deal (currently per-channel licensing only)
-- TV Series creator negotiation parity with movie creator's NegotiationModal
-- Cinema Manager / TV Network Manager auto-deal proposals for owned cinemas / own channels
+### Economy & Setup (from earlier this session)
+- **Cinema build costs halved** ($20M→$8M small, ... $180M→$85M mega)
+- **Starting cash tiers**: 500M / 1B / 10B / 50B / 100B / 250B ("Tycoon Heir")
+- **Manual save slots** — full save/load/overwrite/delete from Dashboard
+- **AI franchise discipline** — trilogy-favoured seeded history (45% chance of exactly 3 films); weekly AI weighs franchises ≥5 films at 0.15x and skips them 70% of the time
+
+## Known V41 items still in queue
+- License a whole network as one deal (currently per-channel)
+- TV Series creator parity with movie creator's NegotiationModal (talent pool wiring)
+- Cinema Manager / TV Network Manager auto-deal proposals for owned cinemas & own channels
 - Marketing expansion to TV series, channels, cable carriage
-- Cable tier rename UI affordance (sim supports via setPlayerCableTier(name))
+- "My Cable" tab being moved next to channel tabs (UI layout polish)
 
 ## Architecture Notes
 - WEEKS_PER_YEAR = 48 (12 months × 4 weeks)
-- Cash unit: $B (billions) at studio level, $M (millions) at movie level
-- ESLint TS parser errors on `sim.ts`, `state.tsx`, `tv-networks.tsx`, `data.ts` are known — Metro is source of truth
-- New sim action 3-edit pattern: implement in sim.ts → alias in state.tsx import → wire in GameContext.Provider
+- TV channel seed lives in `data.ts`: hand-named array `TV_NETWORKS_SEED` + procedural generator that .push()es to it on module load
+- All channels merged into save via `ensureTVNetworks(state)` which keeps unique IDs
+- Cable provider seed is similar with 6 per region (`ensureCableProviders`)
+- ESLint TS parser errors on the big files are known — Metro bundler is source of truth
+- Save slot keys: `mooncinema_slot_<name>`; index at `mooncinema_slots_index`
+- Main save key: `mooncinema_save_v8`

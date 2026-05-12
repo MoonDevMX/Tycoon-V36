@@ -855,16 +855,21 @@ const _REGION_PREFIXES: Record<_SeedRow['region'], string[]> = {
   'Oceania':       ['Coral', 'Southern Cross', 'Reef', 'Tasman', 'Outback', 'Aotearoa', 'Polynesia', 'Melanesia', 'Pacifica', 'Antipodes', 'Kangaroo', 'Kiwi', 'Coastal', 'Bushland', 'Harbour', 'Antarctic'],
   'Africa':        ['Sahara', 'Sahel', 'Savanna', 'Nile', 'Congo', 'Maghreb', 'Horn', 'Cape', 'Kalahari', 'Rift', 'Atlas', 'Serengeti', 'Niger', 'Limpopo', 'Zambezi', 'Madagascar'],
 };
-const _PUBLIC_SUFFIX = ['Broadcast', 'Public TV', 'National Network', 'Free Channel', 'Open Air', 'Community TV', 'Public Service', 'Free Wave', 'Open Vision', 'People\'s Network'];
-const _CABLE_SUFFIX  = ['Cable', 'TV Network', 'Channel', 'Broadcast Group', 'Media', 'Vision', 'Live', 'Plus', 'Now', 'Stream Cable', 'Direct', 'Air', 'Wave', 'Signal', 'Connect', 'One Cable', 'Prime Cable'];
-const _PREM_SUFFIX   = ['Premium', 'HD Premium', 'Black', 'Gold', 'Elite', 'Signature', 'Vault', 'Reserve', 'Exclusive', 'Royal'];
+const _PUBLIC_SUFFIX = ['Broadcast', 'Public TV', 'National Network', 'Free Channel', 'Open Air', 'Community TV', 'Public Service', 'Free Wave', 'Open Vision', "People's Network", 'Civic Broadcast', 'State TV', 'Heritage Channel', 'Regional Air', 'Open Signal', 'Citizen TV', 'Public Wave', 'Free Vision', 'Open Network', 'National Air'];
+const _CABLE_SUFFIX  = ['Cable', 'TV Network', 'Channel', 'Broadcast Group', 'Media', 'Vision', 'Live', 'Plus', 'Now', 'Stream Cable', 'Direct', 'Air', 'Wave', 'Signal', 'Connect', 'One Cable', 'Prime Cable', 'Family TV', 'Sports Net', 'News Net', 'Drama TV', 'Comedy Net', 'Kids Channel', 'Lifestyle TV', 'Documentary Net', 'History Channel', 'Discovery Air', 'Adventure TV', 'Reality Net', 'Music TV', 'Style Channel', 'Crime TV', 'Action Net'];
+const _PREM_SUFFIX   = ['Premium', 'HD Premium', 'Black', 'Gold', 'Elite', 'Signature', 'Vault', 'Reserve', 'Exclusive', 'Royal', 'Platinum', 'Diamond', 'Ultra HD', 'Cinema Plus', 'Studio Premium', 'Auteur', 'Masterpiece', 'Originals', 'Showcase', 'Theater Net'];
+const _GENRE_FLAVOR  = ['', '', 'Sports', 'News', 'Drama', 'Comedy', 'Kids', 'Family', 'Movies', 'Music', 'Action', 'History', 'Discovery', 'Lifestyle', 'Reality', 'Documentary', 'Style', 'Crime', 'Mystery', 'Romance', 'Adventure', 'Sci-Fi', 'Horror'];
 
 function _genTVChannel(region: _SeedRow['region'], kind: _SeedRow['kind'], i: number): _SeedRow {
   const prefixes = _REGION_PREFIXES[region];
   const prefix = prefixes[i % prefixes.length];
   const suffixPool = kind === 'public' ? _PUBLIC_SUFFIX : kind === 'cable' ? _CABLE_SUFFIX : _PREM_SUFFIX;
   const suffix = suffixPool[i % suffixPool.length];
-  const name = `${prefix} ${suffix}`;
+  // Inject genre flavor on every 3rd channel to diversify naming and avoid duplicates
+  const genre = _GENRE_FLAVOR[(i * 7) % _GENRE_FLAVOR.length];
+  const variant = Math.floor(i / (prefixes.length * suffixPool.length));
+  const variantTag = variant > 0 ? ` ${variant + 1}` : '';
+  const name = genre ? `${prefix} ${genre} ${suffix}${variantTag}` : `${prefix} ${suffix}${variantTag}`;
   // Subs and reputation by tier — public has highest reach but mid-rep, premium has lowest reach high rep
   let subs: number; let rep: number;
   if (kind === 'public') {
@@ -877,7 +882,7 @@ function _genTVChannel(region: _SeedRow['region'], kind: _SeedRow['kind'], i: nu
     subs = randInt(2, 14);
     rep = randInt(74, 92);
   }
-  // Asia gets a 2x reach multiplier (massive market)
+  // Asia gets a 1.8x reach multiplier (massive market)
   if (region === 'Asia') subs = Math.round(subs * 1.8);
   // Africa/Oceania scaled down
   if (region === 'Oceania') subs = Math.max(1, Math.round(subs * 0.4));
@@ -888,9 +893,8 @@ function _genTVChannel(region: _SeedRow['region'], kind: _SeedRow['kind'], i: nu
   return { id: `tv_${regSlug}_${slug}_${i}`, name, region, kind, subscribers: subs, reputation: rep };
 }
 
-// Target per region: 10 public + 17 cable + 7 premium = 34 → 204 total across 6 regions.
-// We already have ~5-6 seeded per region; add the difference.
-const _TARGET_PER_REGION: Record<'public' | 'cable' | 'premium', number> = { public: 10, cable: 17, premium: 7 };
+// V42b — Target per region bumped to 200 channels (was 34). Ratio 30/50/20 → 60 public + 100 cable + 40 premium per region. ~1200 channels total across 6 regions.
+const _TARGET_PER_REGION: Record<'public' | 'cable' | 'premium', number> = { public: 60, cable: 100, premium: 40 };
 const _PROC_TV_CHANNELS: _SeedRow[] = (() => {
   const out: _SeedRow[] = [];
   const regions: _SeedRow['region'][] = ['North America', 'Europe', 'Latin America', 'Asia', 'Oceania', 'Africa'];

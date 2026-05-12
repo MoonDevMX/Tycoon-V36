@@ -72,6 +72,10 @@ export default function TVNetworksScreen() {
   const [pcnAddChannelOpen, setPcnAddChannelOpen] = useState(false);
   const [pcnAddChannelId, setPcnAddChannelId] = useState<string | null>(null);
   const [pcnAddChannelFee, setPcnAddChannelFee] = useState('0.50');
+  // V42b — Bulk multi-select licensing for cable carriage + search
+  const [pcnBulkSelected, setPcnBulkSelected] = useState<Set<string>>(new Set());
+  const [pcnSearch, setPcnSearch] = useState('');
+  const [pcnSortBy, setPcnSortBy] = useState<'reputation' | 'subscribers' | 'name'>('reputation');
   const [pcnEditTierId, setPcnEditTierId] = useState<string | null>(null);
   const [pcnTierNameEdit, setPcnTierNameEdit] = useState('');
   const [pcnTierFeeEdit, setPcnTierFeeEdit] = useState('');
@@ -620,8 +624,18 @@ export default function TVNetworksScreen() {
                   <View key={tier.id} style={s.netCard}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                       <View style={{ flex: 1 }}>
-                        <Text style={s.netName}>{tier.name} — ${tier.monthlyFeeUSD.toFixed(2)}/mo</Text>
-                        <Text style={s.netSub}>{tier.subscribers.toFixed(2)}M subs · {tier.channelIds.length} channels {tier.ppvEnabled ? '· PPV' : ''}</Text>
+                        {/* V42b — Editable tier name (was readonly) */}
+                        <TextInput
+                          defaultValue={tier.name}
+                          onEndEditing={(e) => {
+                            const v = (e.nativeEvent.text || '').trim();
+                            if (v && v !== tier.name) setPlayerCableTier(net.id, tier.id, { name: v });
+                          }}
+                          maxLength={32}
+                          style={{ color: T.text, fontSize: 14, fontWeight: '900', backgroundColor: T.cardDark, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: T.border }}
+                          testID={`pcn-tier-name-${tier.id}`}
+                        />
+                        <Text style={[s.netSub, { marginTop: 4 }]}>${tier.monthlyFeeUSD.toFixed(2)}/mo · {tier.subscribers.toFixed(2)}M subs · {tier.channelIds.length} channels {tier.ppvEnabled ? '· PPV' : ''}</Text>
                       </View>
                       <TouchableOpacity onPress={() => deletePlayerCableTier(net.id, tier.id)} testID={`pcn-tier-del-${tier.id}`}>
                         <MaterialCommunityIcons name="delete" size={18} color={T.red} />
@@ -644,16 +658,37 @@ export default function TVNetworksScreen() {
                         const ch = (state.tvNetworks || []).find((c: any) => c.id === lic.channelId);
                         if (!ch) return null;
                         const sel = tier.channelIds.includes(lic.channelId);
+                        const kindColor = KIND_COLOR[ch.kind as TVChannelKind];
                         return (
-                          <TouchableOpacity key={lic.channelId} style={[s.chip, sel && { backgroundColor: T.green, borderColor: T.green }]} onPress={() => {
+                          <TouchableOpacity key={lic.channelId} style={[s.chip, sel && { backgroundColor: T.green, borderColor: T.green }, !sel && { borderLeftWidth: 3, borderLeftColor: kindColor }]} onPress={() => {
                             const next = sel ? tier.channelIds.filter((x: string) => x !== lic.channelId) : [...tier.channelIds, lic.channelId];
                             setPlayerCableTier(net.id, tier.id, { channelIds: next });
                           }} testID={`pcn-tier-ch-${tier.id}-${lic.channelId}`}>
-                            <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>{ch.name}</Text>
+                            <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>{ch.name} · {ch.kind[0].toUpperCase()}</Text>
                           </TouchableOpacity>
                         );
                       })}
                     </View>
+                    {/* V42b — Channel packs as tier add-ons (premium tier benefit) */}
+                    {(state.channelPacks || []).filter((p: any) => p.ownerStudioId === state.player.id).length > 0 ? (
+                      <>
+                        <Text style={[s.netHint, { marginTop: 8 }]}>CHANNEL PACKS (bundle as benefit):</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
+                          {(state.channelPacks || []).filter((p: any) => p.ownerStudioId === state.player.id).map((pack: any) => {
+                            const sel = (tier.includedChannelPackIds || []).includes(pack.id);
+                            return (
+                              <TouchableOpacity key={pack.id} style={[s.chip, sel && { backgroundColor: T.yellow, borderColor: T.yellow }]} onPress={() => {
+                                const cur: string[] = tier.includedChannelPackIds || [];
+                                const next = sel ? cur.filter((x: string) => x !== pack.id) : [...cur, pack.id];
+                                setPlayerCableTier(net.id, tier.id, { includedChannelPackIds: next });
+                              }} testID={`pcn-tier-pack-${tier.id}-${pack.id}`}>
+                                <Text style={[s.chipTxt, sel && { color: T.cardDark }, { fontSize: 10 }]}>📦 {pack.name}</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </>
+                    ) : null}
                     {(state.streamingServices || []).filter((sv: any) => sv.studioId === state.player.id).length > 0 ? (
                       <>
                         <Text style={[s.netHint, { marginTop: 8 }]}>BUNDLE STREAMING (own only):</Text>
@@ -688,56 +723,106 @@ export default function TVNetworksScreen() {
         })() : null}
       </Modal>
 
-      {/* V41 — Add channel to player cable network modal */}
+      {/* V42b — Add channels to player cable network modal (bulk multi-select + search) */}
       <Modal visible={pcnAddChannelOpen} transparent animationType="fade" onRequestClose={() => setPcnAddChannelOpen(false)}>
         <View style={s.modalBg}>
-          <View style={[s.modalCard, { maxHeight: '85%' }]}>
-            <Text style={s.modalTitle}>License Channels for Cable</Text>
+          <View style={[s.modalCard, { maxHeight: '90%', maxWidth: 520 }]}>
+            <Text style={s.modalTitle}>License Channels for Cable (Bulk)</Text>
             {pcnManageId ? (() => {
               const net = (state.playerCableNetworks || []).find((n: any) => n.id === pcnManageId);
               if (!net) return null;
-              const eligibleChannels = (state.tvNetworks || []).filter((c: any) => c.region === net.region && !net.carriedChannelLicenses.some((l: any) => l.channelId === c.id));
-              // V42 — sort by kind (public → cable → premium) then by reputation desc
+              const eligibleChannels = (state.tvNetworks || []).filter((c: any) => c.region === net.region && !net.carriedChannelLicenses.some((l: any) => l.channelId === c.id) && !c.closed);
               const kindRank: Record<string, number> = { public: 0, cable: 1, premium: 2 };
-              const sorted = eligibleChannels.slice().sort((a: any, b: any) => (kindRank[a.kind] - kindRank[b.kind]) || (b.reputation - a.reputation));
-              const filtered = kindFilter === 'All' ? sorted : sorted.filter((c: any) => c.kind === kindFilter);
+              let sorted = eligibleChannels.slice();
+              if (pcnSortBy === 'reputation') sorted.sort((a: any, b: any) => (kindRank[a.kind] - kindRank[b.kind]) || (b.reputation - a.reputation));
+              else if (pcnSortBy === 'subscribers') sorted.sort((a: any, b: any) => (kindRank[a.kind] - kindRank[b.kind]) || (b.subscribers - a.subscribers));
+              else sorted.sort((a: any, b: any) => (kindRank[a.kind] - kindRank[b.kind]) || a.name.localeCompare(b.name));
+              const kindFiltered = kindFilter === 'All' ? sorted : sorted.filter((c: any) => c.kind === kindFilter);
+              const q = pcnSearch.trim().toLowerCase();
+              const searched = q ? kindFiltered.filter((c: any) => c.name.toLowerCase().includes(q)) : kindFiltered;
+              // Cap displayed to first 60 to keep UI responsive; user can search for more
+              const displayed = searched.slice(0, 60);
+              const fee = parseFloat(pcnAddChannelFee) || 0;
+              const selCount = pcnBulkSelected.size;
               return (
-                <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled">
-                  <Text style={s.netHint}>Pick channels from {net.region} and set the fee. Filter by type to license premium channels for premium tiers.</Text>
+                <ScrollView style={{ maxHeight: 480 }} keyboardShouldPersistTaps="handled">
+                  <Text style={s.netHint}>{net.region} · {eligibleChannels.length} eligible · {selCount} selected. Set fee then bulk-license. Premium for premium tiers, public for basic.</Text>
+                  <TextInput
+                    value={pcnSearch}
+                    onChangeText={setPcnSearch}
+                    placeholder="Search channels by name..."
+                    placeholderTextColor={T.textMute}
+                    style={[s.inp, { marginTop: 8 }]}
+                    testID="pcn-search"
+                  />
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
                     {(['All', 'public', 'cable', 'premium'] as const).map(k => (
                       <TouchableOpacity key={k} style={[s.chip, kindFilter === k && { backgroundColor: T.magenta, borderColor: T.magenta }]} onPress={() => setKindFilter(k as any)} testID={`pcn-kind-${k}`}>
                         <Text style={[s.chipTxt, kindFilter === k && { color: T.cardDark }]}>{k === 'All' ? 'All' : k.charAt(0).toUpperCase() + k.slice(1)}</Text>
                       </TouchableOpacity>
                     ))}
+                    {(['reputation', 'subscribers', 'name'] as const).map(sb => (
+                      <TouchableOpacity key={sb} style={[s.chip, pcnSortBy === sb && { backgroundColor: T.cyan, borderColor: T.cyan }]} onPress={() => setPcnSortBy(sb)}>
+                        <Text style={[s.chipTxt, pcnSortBy === sb && { color: T.cardDark }]}>↓ {sb}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6, marginTop: 8 }}>
+                    <TouchableOpacity style={[s.chip, { backgroundColor: T.green, borderColor: T.green }]} onPress={() => {
+                      const next = new Set(pcnBulkSelected);
+                      displayed.forEach((c: any) => next.add(c.id));
+                      setPcnBulkSelected(next);
+                    }} testID="pcn-select-all">
+                      <Text style={[s.chipTxt, { color: T.cardDark, fontWeight: '900' }]}>Select All Visible</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[s.chip, { backgroundColor: T.red, borderColor: T.red }]} onPress={() => setPcnBulkSelected(new Set())} testID="pcn-clear-sel">
+                      <Text style={[s.chipTxt, { color: '#fff', fontWeight: '900' }]}>Clear</Text>
+                    </TouchableOpacity>
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                    {filtered.map((ch: any) => {
-                      const sel = pcnAddChannelId === ch.id;
+                    {displayed.map((ch: any) => {
+                      const sel = pcnBulkSelected.has(ch.id);
                       const kindColor = KIND_COLOR[ch.kind as TVChannelKind];
                       return (
-                        <TouchableOpacity key={ch.id} style={[s.chip, sel && { backgroundColor: T.cyan, borderColor: T.cyan }, !sel && { borderLeftWidth: 4, borderLeftColor: kindColor }]} onPress={() => setPcnAddChannelId(ch.id)} testID={`pcn-addch-${ch.id}`}>
-                          <Text style={[s.chipTxt, sel && { color: T.cardDark }]}>{ch.name} · {ch.kind}</Text>
+                        <TouchableOpacity key={ch.id} style={[s.chip, sel && { backgroundColor: T.cyan, borderColor: T.cyan }, !sel && { borderLeftWidth: 4, borderLeftColor: kindColor }]} onPress={() => {
+                          const next = new Set(pcnBulkSelected);
+                          if (next.has(ch.id)) next.delete(ch.id); else next.add(ch.id);
+                          setPcnBulkSelected(next);
+                        }} testID={`pcn-addch-${ch.id}`}>
+                          <Text style={[s.chipTxt, sel && { color: T.cardDark }]}>{sel ? '✓ ' : ''}{ch.name} · {ch.subscribers}M</Text>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
-                  <Text style={[s.lbl, { marginTop: 12 }]}>FEE — $ PER SUB PER MONTH</Text>
+                  {searched.length > 60 ? (
+                    <Text style={{ color: T.textMute, fontSize: 11, marginTop: 6, fontStyle: 'italic' }}>Showing 60 of {searched.length}. Refine search to see more.</Text>
+                  ) : null}
+                  <Text style={[s.lbl, { marginTop: 12 }]}>FEE — $ PER SUB PER MONTH (applied to all selected)</Text>
                   <TextInput value={pcnAddChannelFee} onChangeText={v => setPcnAddChannelFee(v.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={5} style={s.inp} testID="pcn-addch-fee" />
+                  {selCount > 0 ? (
+                    <Text style={{ color: T.yellow, fontSize: 12, marginTop: 6 }}>Total: ${(fee * selCount).toFixed(2)}/sub/mo × {selCount} channels</Text>
+                  ) : null}
                 </ScrollView>
               );
             })() : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.cardDark, flex: 1, paddingVertical: 12 }]} onPress={() => setPcnAddChannelOpen(false)}>
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.cardDark, flex: 1, paddingVertical: 12 }]} onPress={() => { setPcnAddChannelOpen(false); setPcnBulkSelected(new Set()); setPcnSearch(''); }}>
                 <Text style={[s.smallBtnTxt, { color: T.text }]}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green, flex: 1, paddingVertical: 12 }]} onPress={() => {
-                if (!pcnManageId || !pcnAddChannelId) return;
+              <TouchableOpacity style={[s.smallBtn, { backgroundColor: T.green, flex: 2, paddingVertical: 12 }]} onPress={() => {
+                if (!pcnManageId || pcnBulkSelected.size === 0) { uiAlert('Pick channels', 'Select one or more channels to license.'); return; }
                 const fee = parseFloat(pcnAddChannelFee) || 0;
-                const r = addChannelToPlayerCable(pcnManageId, pcnAddChannelId, fee);
-                if (r.error) uiAlert('Failed', r.error); else { uiAlert('Channel licensed ✓', `Carrying at $${fee.toFixed(2)}/sub/mo.`); setPcnAddChannelOpen(false); }
+                let okCount = 0; let failCount = 0;
+                pcnBulkSelected.forEach((cid: string) => {
+                  const r = addChannelToPlayerCable(pcnManageId, cid, fee);
+                  if (r.error) failCount++; else okCount++;
+                });
+                uiAlert(`Licensed ${okCount} ✓`, failCount > 0 ? `${failCount} failed.` : `All carrying at $${fee.toFixed(2)}/sub/mo.`);
+                setPcnAddChannelOpen(false);
+                setPcnBulkSelected(new Set());
+                setPcnSearch('');
               }} testID="pcn-addch-confirm">
-                <Text style={s.smallBtnTxt}>LICENSE</Text>
+                <Text style={s.smallBtnTxt}>LICENSE SELECTED ({pcnBulkSelected.size})</Text>
               </TouchableOpacity>
             </View>
           </View>

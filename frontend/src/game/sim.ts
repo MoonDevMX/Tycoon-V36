@@ -304,7 +304,11 @@ export function newGame(playerName: string, logoIdx: number): GameState {
     outboundIPBids: [],
   });
   // Seed 1 starter inbound IP offer so the player sees the External IP feature on day 1.
-  return generateInboundIPOffer(seeded);
+  // V42b — Also seed TV channels + cable providers immediately so screens have data on Day 1.
+  let withIP = generateInboundIPOffer(seeded);
+  withIP = ensureTVNetworks(withIP);
+  withIP = ensureCableProviders(withIP);
+  return withIP;
 }
 
 // Pre-populate ~50 in-game years of AI-released movies so the world feels truly mature on Day 1.
@@ -4715,11 +4719,13 @@ export function removeChannelFromPlayerCable(state: GameState, networkId: string
   return { state: { ...state, playerCableNetworks } };
 }
 
-export function setPlayerCableTier(state: GameState, networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; ppvEnabled?: boolean }): { state: GameState; error?: string } {
+export function setPlayerCableTier(state: GameState, networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; includedChannelPackIds?: string[]; ppvEnabled?: boolean }): { state: GameState; error?: string } {
+  if (patch.name !== undefined && (!patch.name.trim() || patch.name.length > 32)) return { state, error: 'Tier name 1-32 chars.' };
   if (patch.monthlyFeeUSD !== undefined && (patch.monthlyFeeUSD < 0 || patch.monthlyFeeUSD > 200)) return { state, error: 'Fee must be $0–200.' };
+  const cleanPatch = patch.name !== undefined ? { ...patch, name: patch.name.trim() } : patch;
   const playerCableNetworks = (state.playerCableNetworks || []).map(n => {
     if (n.id !== networkId) return n;
-    const tiers = n.tiers.map(t => t.id === tierId ? { ...t, ...patch } : t);
+    const tiers = n.tiers.map(t => t.id === tierId ? { ...t, ...cleanPatch } : t);
     return { ...n, tiers };
   });
   return { state: { ...state, playerCableNetworks } };

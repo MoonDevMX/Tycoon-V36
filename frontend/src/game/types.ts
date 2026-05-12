@@ -329,6 +329,7 @@ export interface PlayerCableNetwork {
     monthlyFeeUSD: number;
     channelIds: string[];         // subset of carried channels
     includedStreamingServiceIds?: string[]; // bundled streaming benefit (own services only)
+    includedChannelPackIds?: string[]; // V42b — bundled channel packs as premium tier add-ons (own packs only)
     ppvEnabled?: boolean;
     subscribers: number;
   }[];

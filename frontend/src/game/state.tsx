@@ -207,7 +207,7 @@ type Ctx = {
   renamePlayerCableNetwork: (networkId: string, newName: string) => { error?: string };
   addChannelToPlayerCable: (networkId: string, channelId: string, feePerSubPerMonthUSD: number) => { error?: string };
   removeChannelFromPlayerCable: (networkId: string, channelId: string) => { error?: string };
-  setPlayerCableTier: (networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; ppvEnabled?: boolean }) => { error?: string };
+  setPlayerCableTier: (networkId: string, tierId: string, patch: { name?: string; monthlyFeeUSD?: number; channelIds?: string[]; includedStreamingServiceIds?: string[]; includedChannelPackIds?: string[]; ppvEnabled?: boolean }) => { error?: string };
   addPlayerCableTier: (networkId: string, name: string, monthlyFeeUSD: number) => { error?: string };
   deletePlayerCableTier: (networkId: string, tierId: string) => void;
   // V42 — Channel pack channel mgmt
