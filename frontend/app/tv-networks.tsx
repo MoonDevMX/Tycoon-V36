@@ -16,7 +16,7 @@ const KIND_COLOR: Record<TVChannelKind, string> = { public: T.cyan, cable: T.yel
 type Tab = 'networks' | 'deals' | 'mine' | 'cable' | 'mycable';
 
 export default function TVNetworksScreen() {
-  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal, approveTVManagerProposal, rejectTVManagerProposal, setChannelPackTierPricing, renameChannelPack, setChannelPackMonthlyFee, createPlayerCableNetwork, deletePlayerCableNetwork, renamePlayerCableNetwork, addChannelToPlayerCable, removeChannelFromPlayerCable, setPlayerCableTier, addPlayerCableTier, deletePlayerCableTier, addChannelToPack, removeChannelFromPack } = useGame();
+  const { state, proposeTVNetworkDeal, acceptTVNetworkCounter, rejectTVNetworkCounter, createPlayerTVChannel, quoteTVNetworkDeal, setChannelMonthlyFee, setChannelProgramming, signCableDistributionDeal, createChannelPack, deleteChannelPack, quoteChannelContentLicense, proposeChannelContentLicense, renameTVChannel, deleteTVChannel, quoteCableCarriageDeal, signCableCarriageDeal, acceptCableCarriageCounter, rejectCableCarriageDeal, cancelCableCarriageDeal, approveTVManagerProposal, rejectTVManagerProposal, setChannelPackTierPricing, renameChannelPack, setChannelPackMonthlyFee, createPlayerCableNetwork, deletePlayerCableNetwork, renamePlayerCableNetwork, addChannelToPlayerCable, removeChannelFromPlayerCable, setPlayerCableTier, addPlayerCableTier, deletePlayerCableTier, addChannelToPack, removeChannelFromPack, setChannelAdProgrammingRatio, setEntityMarketing, quoteWholeNetworkLicense, signWholeNetworkLicenseOutbound, approveTVManagerOwnContent } = useGame();
   // V41 — Renamed tabs: 'mine' is now displayed as "My TV Network" and absorbs the old "Deals" content.
   const [tab, setTab] = useState<Tab>('networks');
   const [regionFilter, setRegionFilter] = useState<TVNetworkRegion | 'All'>('All');
@@ -47,6 +47,12 @@ export default function TVNetworksScreen() {
   const [packBudget, setPackBudget] = useState('14.99');
   const [packStandard, setPackStandard] = useState('19.99');
   const [packPremium, setPackPremium] = useState('29.99');
+  // V43 — Channel search (P2) + Whole-Network Deal modal (P0)
+  const [searchQ, setSearchQ] = useState('');
+  const [wnDealStudioId, setWnDealStudioId] = useState<string | null>(null);
+  const [wnPicks, setWnPicks] = useState<string[]>([]);
+  const [wnYears, setWnYears] = useState('5');
+  const [wnFee, setWnFee] = useState('1.0');
   const [licenseChannelId, setLicenseChannelId] = useState<string | null>(null);
   const [licenseRivalId, setLicenseRivalId] = useState<string | null>(null);
   const [licensePicks, setLicensePicks] = useState<string[]>([]);
@@ -95,8 +101,29 @@ export default function TVNetworksScreen() {
   const filtered = useMemo(() => {
     if (!state) return [];
     const allNets = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED.map(n => ({ ...n })) as any;
-    return allNets.filter((n: any) => (regionFilter === 'All' || n.region === regionFilter) && (kindFilter === 'All' || n.kind === kindFilter) && !n.ownerStudioId);
-  }, [state, regionFilter, kindFilter]);
+    const q = searchQ.trim().toLowerCase();
+    return allNets.filter((n: any) =>
+      (regionFilter === 'All' || n.region === regionFilter) &&
+      (kindFilter === 'All' || n.kind === kindFilter) &&
+      !n.ownerStudioId &&
+      (q === '' || (n.name || '').toLowerCase().includes(q) || (n.region || '').toLowerCase().includes(q))
+    );
+  }, [state, regionFilter, kindFilter, searchQ]);
+
+  // V43 — Rival-owned channel groups for whole-network deals (groups of ≥2 channels owned by same rival)
+  const rivalGroups = useMemo(() => {
+    if (!state) return [];
+    const grouped: Record<string, { studioId: string; studioName: string; channels: any[] }> = {};
+    const allNets = state.tvNetworks && state.tvNetworks.length > 0 ? state.tvNetworks : TV_NETWORKS_SEED.map(n => ({ ...n })) as any;
+    allNets.forEach((n: any) => {
+      if (!n.ownerStudioId || n.ownerStudioId === state.player.id || n.closed) return;
+      const rival = state.rivals.find(r => r.id === n.ownerStudioId);
+      if (!rival) return;
+      if (!grouped[n.ownerStudioId]) grouped[n.ownerStudioId] = { studioId: rival.id, studioName: rival.name, channels: [] };
+      grouped[n.ownerStudioId].channels.push(n);
+    });
+    return Object.values(grouped).filter(g => g.channels.length >= 2);
+  }, [state]);
 
 
   if (!state) return null;
@@ -182,6 +209,16 @@ export default function TVNetworksScreen() {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 80 }}>
           <Text style={s.sectionHint}>License your released movies to TV networks. Premium pays more per sub; Public reaches more eyeballs. Active deals slowly boost franchise popularity but split audience away from streaming.</Text>
 
+          {/* V43 — Channel search (P2) */}
+          <TextInput
+            value={searchQ}
+            onChangeText={setSearchQ}
+            placeholder="🔍 Search by channel name or region…"
+            placeholderTextColor={T.textMute}
+            style={s.searchInput}
+            testID="channel-search"
+          />
+
           <Text style={s.filterLbl}>Region</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
             {(['All', ...REGIONS] as const).map(r => (
@@ -199,6 +236,35 @@ export default function TVNetworksScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
+
+          {/* V43 — Whole-Network Single-Deal Licensing (P0) */}
+          {rivalGroups.length > 0 && myReleased.length > 0 && (
+            <View style={{ marginTop: 14 }}>
+              <Text style={[s.filterLbl, { color: T.green }]}>🤝 WHOLE-NETWORK DEALS — License to entire rival groups in one stroke</Text>
+              {rivalGroups.map(g => (
+                <TouchableOpacity
+                  key={g.studioId}
+                  style={s.wnGroupCard}
+                  onPress={() => {
+                    setWnDealStudioId(g.studioId);
+                    setWnPicks([]);
+                    setWnYears('5');
+                    setWnFee('1.0');
+                  }}
+                  testID={`wn-group-${g.studioId}`}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <MaterialCommunityIcons name="handshake" size={20} color={T.green} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={s.netName}>{g.studioName}</Text>
+                      <Text style={s.netSub}>{g.channels.length} channels · {g.channels.reduce((a, c) => a + (c.subscribers || 0), 0).toFixed(0)}M combined reach</Text>
+                    </View>
+                    <MaterialCommunityIcons name="chevron-right" size={20} color={T.textMute} />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
 
           <View style={{ marginTop: 12 }}>
             {filtered.length === 0 ? (
@@ -384,6 +450,52 @@ export default function TVNetworksScreen() {
                         <Text style={s.dealBtnTxt}>Close</Text>
                       </TouchableOpacity>
                     </View>
+
+                    {/* V43 — Ad Programming Ratio (drives ad revenue, mild attrition at high ratios) */}
+                    <View style={s.econCard}>
+                      <Text style={s.econTitle}>📺 Ad Programming Ratio</Text>
+                      <Text style={s.econSub}>
+                        {((n.adProgrammingRatio ?? (n.kind === 'public' ? 0.35 : n.kind === 'cable' ? 0.15 : 0.05)) * 100).toFixed(0)}% of airtime is ads
+                        {(n.adProgrammingRatio ?? 0) > 0.35 ? ' · ⚠ attrition risk' : ''}
+                      </Text>
+                      <View style={s.econRow}>
+                        {[0, 0.10, 0.20, 0.35, 0.50, 0.60].map(r => {
+                          const cur = n.adProgrammingRatio ?? (n.kind === 'public' ? 0.35 : n.kind === 'cable' ? 0.15 : 0.05);
+                          const active = Math.abs(cur - r) < 0.01;
+                          return (
+                            <TouchableOpacity
+                              key={r}
+                              style={[s.econChip, active && { backgroundColor: T.magenta, borderColor: T.magenta }]}
+                              onPress={() => { const res = setChannelAdProgrammingRatio(n.id, r); if (res.error) uiAlert('Cannot set ratio', res.error); }}
+                              testID={`tv-ratio-${n.id}-${Math.round(r * 100)}`}
+                            >
+                              <Text style={[s.econChipTxt, active && { color: T.cardDark }]}>{(r * 100).toFixed(0)}%</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    {/* V43 — Marketing Budget */}
+                    <View style={s.econCard}>
+                      <Text style={s.econTitle}>📣 Marketing Budget</Text>
+                      <Text style={s.econSub}>${(n.marketingBudgetM || 0).toFixed(1)}M / week → boosts subscriber growth</Text>
+                      <View style={s.econRow}>
+                        {[0, 0.5, 1, 2, 5, 10].map(b => {
+                          const active = Math.abs((n.marketingBudgetM || 0) - b) < 0.01;
+                          return (
+                            <TouchableOpacity
+                              key={b}
+                              style={[s.econChip, active && { backgroundColor: T.green, borderColor: T.green }]}
+                              onPress={() => { const res = setEntityMarketing('channel', n.id, b); if (res.error) uiAlert('Cannot set marketing', res.error); }}
+                              testID={`tv-mkt-${n.id}-${b}`}
+                            >
+                              <Text style={[s.econChipTxt, active && { color: T.cardDark }]}>${b}M</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
                   </View>
                 );
               })}
@@ -536,6 +648,26 @@ export default function TVNetworksScreen() {
                       <MaterialCommunityIcons name="delete" size={16} color={T.cardDark} />
                       <Text style={s.dealBtnTxt}>Close</Text>
                     </TouchableOpacity>
+                  </View>
+                  {/* V43 — Marketing budget for cable network */}
+                  <View style={s.econCard}>
+                    <Text style={s.econTitle}>📣 Marketing Budget</Text>
+                    <Text style={s.econSub}>${(net.marketingBudgetM || 0).toFixed(1)}M / week → boosts subscriber growth</Text>
+                    <View style={s.econRow}>
+                      {[0, 0.5, 1, 2, 5, 10].map(b => {
+                        const active = Math.abs((net.marketingBudgetM || 0) - b) < 0.01;
+                        return (
+                          <TouchableOpacity
+                            key={b}
+                            style={[s.econChip, active && { backgroundColor: T.green, borderColor: T.green }]}
+                            onPress={() => { const res = setEntityMarketing('cable', net.id, b); if (res.error) uiAlert('Cannot set marketing', res.error); }}
+                            testID={`pcn-mkt-${net.id}-${b}`}
+                          >
+                            <Text style={[s.econChipTxt, active && { color: T.cardDark }]}>${b}M</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   </View>
                 </View>
               );
@@ -1561,8 +1693,8 @@ export default function TVNetworksScreen() {
             {mgrProposals.length === 0 ? (
               <Text style={s.empty}>No suggestions right now. Manager scans weekly for new opportunities.</Text>
             ) : mgrProposals.map(p => {
-              const kindLabel = p.kind === 'cable_carriage' ? 'Cable Carriage' : p.kind === 'channel_content_license' ? 'Buy Rival Content' : 'License to Rival';
-              const kindIcon = p.kind === 'cable_carriage' ? 'cable-data' : p.kind === 'channel_content_license' ? 'movie-open-plus' : 'television-classic';
+              const kindLabel = p.kind === 'cable_carriage' ? 'Cable Carriage' : p.kind === 'channel_content_license' ? 'Buy Rival Content' : (p as any).kind === 'air_own_movie' ? '📺 Air Your Own Movies' : 'License to Rival';
+              const kindIcon = p.kind === 'cable_carriage' ? 'cable-data' : p.kind === 'channel_content_license' ? 'movie-open-plus' : (p as any).kind === 'air_own_movie' ? 'movie-roll' : 'television-classic';
               const kindColor = p.direction === 'inbound' ? T.green : T.yellow;
               return (
                 <View key={p.id} style={s.mgrCard} testID={`tv-mgr-${p.id}`}>
@@ -1575,7 +1707,9 @@ export default function TVNetworksScreen() {
                   <Text style={s.mgrRationale}>{p.rationale}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                     <TouchableOpacity style={[s.mgrBtn, { backgroundColor: T.green }]} onPress={() => {
-                      const r = approveTVManagerProposal(p.id);
+                      // V43 — air_own_movie kind needs the new handler
+                      const isAirOwn = (p as any).kind === 'air_own_movie';
+                      const r = isAirOwn ? approveTVManagerOwnContent(p.id) : approveTVManagerProposal(p.id);
                       if (r.error) uiAlert('Cannot approve', r.error);
                       else uiAlert('Approved ✓', 'Manager submitted the deal.');
                     }} testID={`tv-mgr-approve-${p.id}`}>
@@ -1590,6 +1724,77 @@ export default function TVNetworksScreen() {
                 </View>
               );
             })}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* V43 — Whole-Network Single-Deal modal (player sells movies to ALL rival channels) */}
+      <Modal visible={!!wnDealStudioId} animationType="slide" onRequestClose={() => setWnDealStudioId(null)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: T.bg }}>
+          <View style={s.fsHeader}>
+            <Text style={s.fsTitle}>🤝 Whole-Network Deal</Text>
+            <TouchableOpacity style={s.fsHeaderBtn} onPress={() => setWnDealStudioId(null)} testID="wn-close">
+              <MaterialCommunityIcons name="close" size={22} color={T.text} />
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, paddingBottom: 60 }}>
+            {(() => {
+              if (!wnDealStudioId) return null;
+              const group = rivalGroups.find(g => g.studioId === wnDealStudioId);
+              if (!group) return null;
+              const q = wnPicks.length === 0 ? null : quoteWholeNetworkLicense({ rivalStudioId: wnDealStudioId, movieIds: wnPicks, years: parseInt(wnYears, 10) || 5 });
+              return (
+                <>
+                  <Text style={s.netName}>{group.studioName}</Text>
+                  <Text style={s.netSub}>{group.channels.length} channels · License your movies to ALL of them in one bulk deal.</Text>
+                  <Text style={[s.filterLbl, { marginTop: 12 }]}>YOUR MOVIES ({wnPicks.length} picked)</Text>
+                  {myReleased.length === 0 ? (
+                    <Text style={s.empty}>You need at least one released movie to pitch.</Text>
+                  ) : myReleased.slice(0, 50).map(m => (
+                    <TouchableOpacity
+                      key={m.id}
+                      style={[s.movieRow, wnPicks.includes(m.id) && { borderColor: T.green, borderWidth: 2 }]}
+                      onPress={() => setWnPicks(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])}
+                      testID={`wn-pick-${m.id}`}
+                    >
+                      <Text style={s.movieTitle}>{m.title}</Text>
+                      <Text style={s.movieMeta}>{m.genre} · ${(m.boxOffice * 1000).toFixed(0)}M BO · ★{m.rating.toFixed(1)}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <Text style={[s.filterLbl, { marginTop: 12 }]}>YEARS (1–10)</Text>
+                  <TextInput value={wnYears} onChangeText={setWnYears} keyboardType="number-pad" style={s.searchInput} testID="wn-years" />
+                  {q && !q.error && (
+                    <View style={[s.econCard, { marginTop: 10 }]}>
+                      <Text style={s.econTitle}>FAIR VALUE</Text>
+                      <Text style={s.econSub}>${q.feeB.toFixed(2)}B across {q.channelCount} channels (bulk pricing applied)</Text>
+                    </View>
+                  )}
+                  <Text style={[s.filterLbl, { marginTop: 12 }]}>YOUR ASKING FEE ($B)</Text>
+                  <TextInput value={wnFee} onChangeText={setWnFee} keyboardType="decimal-pad" style={s.searchInput} testID="wn-fee" />
+                  <TouchableOpacity
+                    style={[s.bigBtn, { backgroundColor: T.green, marginTop: 18 }]}
+                    onPress={() => {
+                      const years = Math.max(1, Math.min(10, parseInt(wnYears, 10) || 5));
+                      const fee = Math.max(0.01, parseFloat(wnFee) || 1.0);
+                      if (wnPicks.length === 0) { uiAlert('Pick movies', 'Select at least one movie to license.'); return; }
+                      const r = signWholeNetworkLicenseOutbound({ rivalStudioId: wnDealStudioId, movieIds: wnPicks, years, askingFeeB: fee });
+                      if (r.error) { uiAlert('Deal failed', r.error); return; }
+                      if (r.accepted) {
+                        uiAlert('Deal closed ✓', `${group.studioName} pays $${fee.toFixed(2)}B upfront. Movies now on ${group.channels.length} channels.`);
+                        setWnDealStudioId(null);
+                      } else if (r.counterFeeB) {
+                        uiAlert(`${group.studioName} counters`, `They propose $${r.counterFeeB.toFixed(2)}B. Adjust and try again.`);
+                        setWnFee(r.counterFeeB.toFixed(2));
+                      }
+                    }}
+                    testID="wn-submit"
+                  >
+                    <MaterialCommunityIcons name="handshake" size={18} color={T.cardDark} />
+                    <Text style={s.bigBtnTxt}>PITCH DEAL</Text>
+                  </TouchableOpacity>
+                </>
+              );
+            })()}
           </ScrollView>
         </SafeAreaView>
       </Modal>
@@ -1620,6 +1825,17 @@ const s = StyleSheet.create({
   netSub: { color: T.textDim, fontSize: 11, marginTop: 2 },
   netHint: { color: T.textDim, fontSize: 11, marginTop: 8, fontStyle: 'italic' },
   dealBtn: { marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: T.green, paddingVertical: 8, borderRadius: 6 },
+  econCard: { marginTop: 8, padding: 10, backgroundColor: T.card, borderRadius: 8, borderWidth: 1, borderColor: T.border },
+  econTitle: { color: T.text, fontWeight: '800', fontSize: 12 },
+  econSub: { color: T.textDim, fontSize: 11, marginTop: 2, marginBottom: 6 },
+  econRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  econChip: { paddingVertical: 5, paddingHorizontal: 10, borderRadius: 12, backgroundColor: T.cardDark, borderWidth: 1, borderColor: T.border },
+  econChipTxt: { color: T.text, fontWeight: '700', fontSize: 11 },
+  searchInput: { backgroundColor: T.cardDark, borderWidth: 1, borderColor: T.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: T.text, fontSize: 14, marginBottom: 4 },
+  wnGroupCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 2, borderColor: T.green },
+  movieRow: { backgroundColor: T.cardDark, padding: 10, borderRadius: 8, marginBottom: 6, borderWidth: 1, borderColor: T.border },
+  movieTitle: { color: T.text, fontSize: 14, fontWeight: '700' },
+  movieMeta: { color: T.textDim, fontSize: 11, marginTop: 2 },
   dealBtnTxt: { color: T.cardDark, fontWeight: '900', fontSize: 12 },
   dealCard: { backgroundColor: T.cardDark, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: T.border },
   dealNetName: { color: T.text, fontWeight: '900', fontSize: 14 },

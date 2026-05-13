@@ -2335,6 +2335,19 @@ export function simulateWeek(state: GameState): GameState {
     svc.subscribers = out.totalSubs;
     svc.tierSubscribers = out.tierSubs;
     svc.monthlyRevenue = out.monthlyRevenue;
+    // V43 — Marketing growth boost: $M/week × 0.005 → cap at +4% weekly growth multiplier.
+    const mktBoost = Math.min(0.04, (svc.marketingBudgetM || 0) * 0.005);
+    if (mktBoost > 0 && svc.subscribers > 0) {
+      const bump = +(svc.subscribers * mktBoost).toFixed(3);
+      svc.subscribers = +(svc.subscribers + bump).toFixed(3);
+      // Re-distribute bump proportionally across tiers
+      const totalTierSubs = Object.values(svc.tierSubscribers).reduce((a: number, b: any) => a + b, 0) || 1;
+      Object.keys(svc.tierSubscribers).forEach(tid => {
+        svc.tierSubscribers[tid] = +(svc.tierSubscribers[tid] + bump * (svc.tierSubscribers[tid] / totalTierSubs)).toFixed(3);
+      });
+      // Recompute monthly revenue with new subs
+      svc.monthlyRevenue = svc.tiers.reduce((acc, t) => acc + (svc.tierSubscribers[t.id] || 0) * t.price * (t.period === 'monthly' ? 1 : 1 / 12), 0);
+    }
     // Reputation now also factors exclusive content (capped at +15 for 25+ exclusives).
     const exclusiveRepBoost = Math.min(15, Math.round(exclusiveCount * 0.6));
     svc.reputation = Math.min(100, Math.max(20, Math.round(0.55 * catalogQuality + 0.35 * ownerRep + exclusiveRepBoost)));
@@ -4433,6 +4446,9 @@ export function tickTVNetworks(state: GameState): GameState {
       if (progCount >= 5) subsDelta = +(n.subscribers * (0.01 - adAttrition)).toFixed(3);
       else if (progCount >= 1) subsDelta = +(n.subscribers * (0.003 - adAttrition)).toFixed(3);
       else subsDelta = -+(n.subscribers * (0.005 + adAttrition)).toFixed(3);
+      // V43 — Marketing growth boost: $M/wk × 0.005 → cap +4% weekly bonus to growth.
+      const mktBoost = Math.min(0.04, (n.marketingBudgetM || 0) * 0.005);
+      if (mktBoost > 0) subsDelta += +(n.subscribers * mktBoost).toFixed(3);
       const newSubs = Math.max(0.1, +(n.subscribers + subsDelta).toFixed(2));
       // Weekly subscription revenue (public has no sub fees).
       const subFee = n.kind === 'public' ? 0 : (n.monthlyFeeUSD || 0);
@@ -4675,7 +4691,24 @@ export function tickTVSeries(state: GameState): GameState {
       productionTotalWeeks: nextWeeks,
     };
   });
-  return {
+  // V43 — TV series marketing budget deduction (player-side only, while in production or first 12 weeks after S1 release).
+  let totalMktB = 0;
+  tvSeries.forEach(sr => {
+    if (sr.studioId !== state.player.id) return;
+    if (!sr.marketingBudgetM || sr.marketingBudgetM <= 0) return;
+    const inProd = sr.status === 'production' || (sr.productionWeeksLeft !== undefined && sr.productionWeeksLeft > 0);
+    // Active for 12 weeks past last released season
+    const lastReleased = sr.seasons.filter(sn => sn.releaseWeek !== undefined && sn.releaseYear !== undefined).pop();
+    const recentlyReleased = lastReleased && lastReleased.releaseWeek !== undefined && lastReleased.releaseYear !== undefined
+      ? ((state.year * WEEKS_PER_YEAR + state.week) - (lastReleased.releaseYear * WEEKS_PER_YEAR + lastReleased.releaseWeek)) <= 12
+      : false;
+    if (!inProd && !recentlyReleased) return;
+    totalMktB += sr.marketingBudgetM / 1000;
+  });
+  if (totalMktB > 0) {
+    player = { ...player, cash: +(player.cash - totalMktB).toFixed(3) };
+  }
+  let result: GameState = {
     ...state,
     tvSeries,
     franchises,
@@ -4684,6 +4717,8 @@ export function tickTVSeries(state: GameState): GameState {
     talents,
     newsLog: [...newsLog, ...(state.newsLog || [])].slice(0, 400),
   };
+  if (totalMktB > 0) result = _bumpL(result, 'marketingCostB', totalMktB);
+  return result;
 }
 
 // =====================================================================

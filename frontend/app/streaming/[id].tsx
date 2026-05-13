@@ -32,7 +32,7 @@ export default function StreamingDetail() {
   const params = useLocalSearchParams<{ id: string; licenseMovieId?: string }>();
   const id = params.id;
   const incomingLicenseMovieId = typeof params.licenseMovieId === 'string' ? params.licenseMovieId : undefined;
-  const { state, updateStreamingService, deleteStreamingService, addMovieToStreaming, setMovieTierAccess, setLicensedMovieTierAccess, removeMovieFromStreaming, licenseMovieToStreaming, negotiateMovieLicense, renewLicense } = useGame();
+  const { state, updateStreamingService, deleteStreamingService, addMovieToStreaming, setMovieTierAccess, setLicensedMovieTierAccess, removeMovieFromStreaming, licenseMovieToStreaming, negotiateMovieLicense, renewLicense, setStreamingTierAdSupport, setEntityMarketing } = useGame();
   const [editingService, setEditingService] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftIsExclusive, setDraftIsExclusive] = useState(false);
@@ -255,14 +255,29 @@ export default function StreamingDetail() {
                   <NumField label="Profiles" value={t.users} step={1} min={1} max={10}
                     onChange={v => updateDraft(idx, { users: Math.round(v) })} />
                 </View>
+                {/* V43 — Ad-supported toggle */}
+                <View style={s.adRow}>
+                  <TouchableOpacity
+                    style={[s.adToggle, t.adSupported && { backgroundColor: T.magenta, borderColor: T.magenta }]}
+                    onPress={() => updateDraft(idx, { adSupported: !t.adSupported, adArpuUSD: !t.adSupported ? (t.adArpuUSD ?? 5) : t.adArpuUSD })}
+                    testID={`edit-tier-ads-${idx}`}
+                  >
+                    <MaterialCommunityIcons name="advertisements" size={14} color={t.adSupported ? T.cardDark : T.magenta} />
+                    <Text style={[s.adToggleTxt, t.adSupported && { color: T.cardDark }]}>{t.adSupported ? 'Ad-Supported' : 'Ad-Free'}</Text>
+                  </TouchableOpacity>
+                  {t.adSupported && (
+                    <NumField label="Ad ARPU $/mo" value={t.adArpuUSD ?? 5} step={1} min={1} max={20}
+                      onChange={v => updateDraft(idx, { adArpuUSD: +v.toFixed(2) })} />
+                  )}
+                </View>
               </>
             ) : (
               <View>
                 <View style={s.tierHeader}>
-                  <Text style={s.tierName}>{t.name}{t.isExclusive ? ' 🔒' : ''}</Text>
+                  <Text style={s.tierName}>{t.name}{t.isExclusive ? ' 🔒' : ''}{t.adSupported ? ' 📺' : ''}</Text>
                   <Text style={s.tierPrice}>${t.price.toFixed(2)} / {TIER_PERIOD_LABEL[t.period]}</Text>
                 </View>
-                <Text style={s.tierMeta}>{t.screens} screen{t.screens !== 1 ? 's' : ''} · {t.users} profile{t.users !== 1 ? 's' : ''} · ≈ ${effectiveMonthlyPrice(t).toFixed(2)}/mo · {fmtSubs(svc.tierSubscribers?.[t.id] || 0)} subs</Text>
+                <Text style={s.tierMeta}>{t.screens} screen{t.screens !== 1 ? 's' : ''} · {t.users} profile{t.users !== 1 ? 's' : ''} · ≈ ${effectiveMonthlyPrice(t).toFixed(2)}/mo · {fmtSubs(svc.tierSubscribers?.[t.id] || 0)} subs{t.adSupported ? ` · Ads ($${(t.adArpuUSD ?? 5).toFixed(0)}/mo)` : ''}</Text>
               </View>
             )}
           </View>
@@ -288,6 +303,24 @@ export default function StreamingDetail() {
         )}
 
         <SectionHeader title={`Catalog · ${catalogMovies.length}`} />
+        {isMine && (
+          <View style={s.mktCard} testID="streaming-mkt-card">
+            <Text style={s.mktTitle}>📣 Marketing Budget</Text>
+            <Text style={s.mktSub}>Boost subscriber growth · ${(svc.marketingBudgetM || 0).toFixed(1)}M / week → ${((svc.marketingBudgetM || 0) * 4.345).toFixed(1)}M / month</Text>
+            <View style={s.mktButtons}>
+              {[0, 0.5, 1, 2, 5, 10].map(b => (
+                <TouchableOpacity
+                  key={b}
+                  style={[s.mktChip, Math.abs((svc.marketingBudgetM || 0) - b) < 0.01 && s.mktChipActive]}
+                  onPress={() => { const r = setEntityMarketing('streaming', svc.id, b); if (r.error) notify('Cannot set marketing', r.error); }}
+                  testID={`streaming-mkt-${b}`}
+                >
+                  <Text style={[s.mktChipText, Math.abs((svc.marketingBudgetM || 0) - b) < 0.01 && { color: T.cardDark }]}>${b}M</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
         {isMine && catalogMovies.length > 0 && (
           <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 8, marginBottom: 4 }}>
             <TouchableOpacity
@@ -1106,6 +1139,16 @@ const s = StyleSheet.create({
   periodChip: { backgroundColor: T.card, borderWidth: 1.5, borderColor: T.border, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12 },
   periodTxt: { color: T.text, fontWeight: '800', fontSize: 11 },
   numRow: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  adRow: { flexDirection: 'row', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' },
+  adToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: T.cardDark, borderWidth: 1.5, borderColor: T.magenta },
+  adToggleTxt: { color: T.magenta, fontWeight: '800', fontSize: 12 },
+  mktCard: { marginHorizontal: 8, marginTop: 8, padding: 12, backgroundColor: T.cardDark, borderRadius: 10, borderWidth: 1, borderColor: T.border },
+  mktTitle: { color: T.text, fontWeight: '800', fontSize: 13, marginBottom: 6 },
+  mktSub: { color: T.textDim, fontSize: 11, marginBottom: 8 },
+  mktButtons: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  mktChip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, backgroundColor: T.card, borderWidth: 1, borderColor: T.border },
+  mktChipActive: { backgroundColor: T.green, borderColor: T.green },
+  mktChipText: { color: T.text, fontWeight: '700', fontSize: 12 },
   numField: { flex: 1 },
   numLabel: { color: T.textDim, fontSize: 10, fontWeight: '800', textAlign: 'center', marginBottom: 4 },
   numCtl: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.card, borderRadius: 8, borderWidth: 1, borderColor: T.border, justifyContent: 'space-between', paddingHorizontal: 4 },

@@ -96,6 +96,36 @@ export default function Dashboard() {
           />
         </View>
 
+        {/* V43 — Manager proposals quick banner */}
+        {(() => {
+          const totalProposals = (state.tvManagerProposals?.length || 0) + (state.cinemaOwnedManagerProposals?.length || 0);
+          if (totalProposals === 0) return null;
+          return (
+            <View style={{ paddingHorizontal: 12, marginTop: 6 }}>
+              <View style={s.mgrBanner} testID="mgr-banner">
+                <MaterialCommunityIcons name="lightbulb-on" size={20} color={T.yellow} />
+                <Text style={s.mgrBannerTxt}>
+                  Your managers have {totalProposals} suggestion{totalProposals !== 1 ? 's' : ''} waiting
+                  {(state.tvManagerProposals?.length || 0) > 0 ? ` · ${state.tvManagerProposals?.length} TV` : ''}
+                  {(state.cinemaOwnedManagerProposals?.length || 0) > 0 ? ` · ${state.cinemaOwnedManagerProposals?.length} cinema` : ''}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {(state.tvManagerProposals?.length || 0) > 0 && (
+                    <TouchableOpacity style={s.mgrBannerBtn} onPress={() => router.push('/tv-networks')} testID="mgr-banner-tv">
+                      <Text style={s.mgrBannerBtnTxt}>TV →</Text>
+                    </TouchableOpacity>
+                  )}
+                  {(state.cinemaOwnedManagerProposals?.length || 0) > 0 && (
+                    <TouchableOpacity style={s.mgrBannerBtn} onPress={() => router.push('/cinemas')} testID="mgr-banner-cin">
+                      <Text style={s.mgrBannerBtnTxt}>Cinemas →</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            </View>
+          );
+        })()}
+
         <SectionHeader title="Weekly Tasks" />
         <View style={s.row2}>
           <GreyButton
@@ -565,6 +595,10 @@ const s = StyleSheet.create({
   modalTitle: { color: T.text, fontSize: 22, fontWeight: '900', textAlign: 'center', marginVertical: 8 },
   modalOk: { backgroundColor: T.cyan, paddingVertical: 12, borderRadius: 8, alignItems: 'center', marginTop: 14, borderWidth: 2, borderColor: T.border },
   modalOkText: { color: T.cardDark, fontWeight: '900', fontSize: 16 },
+  mgrBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 12, borderRadius: 10, borderWidth: 1.5, borderColor: T.yellow },
+  mgrBannerTxt: { color: T.text, fontWeight: '700', fontSize: 12, flex: 1 },
+  mgrBannerBtn: { paddingHorizontal: 10, paddingVertical: 6, backgroundColor: T.yellow, borderRadius: 14 },
+  mgrBannerBtnTxt: { color: T.cardDark, fontWeight: '900', fontSize: 11 },
   weekOpt: { backgroundColor: T.card, padding: 12, borderRadius: 8, marginVertical: 4, alignItems: 'center', borderWidth: 2, borderColor: T.border },
   weekOptTxt: { color: T.text, fontWeight: '800', fontSize: 16 },
   weekInput: { backgroundColor: T.cardDark, borderWidth: 2, borderColor: T.cyan, borderRadius: 10, color: T.text, fontSize: 24, fontWeight: '900', textAlign: 'center', paddingVertical: 14, marginTop: 4 },

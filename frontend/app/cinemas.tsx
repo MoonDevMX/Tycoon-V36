@@ -25,6 +25,8 @@ export default function CinemasScreen() {
     renameOwnedCinema, toggleOwnedCinemaAmenity, setOwnedCinemaCustomization,
     quoteCinemaSupplierDeal, signCinemaSupplierDeal, cancelCinemaSupplierDeal,
     approveCinemaOwnedManagerProposal, rejectCinemaOwnedManagerProposal,
+    setEntityMarketing,
+    approveCinemaOwnedManagerProposalV2,
   } = useGame();
   const [tab, setTab] = useState<Tab>('deals');
 
@@ -1444,16 +1446,17 @@ export default function CinemasScreen() {
                 <View key={p.id} style={s.ownedMgrCard} testID={`cin-mgr-${p.id}`}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <MaterialCommunityIcons name={p.direction === 'inbound' ? 'arrow-down-bold-circle' : 'arrow-up-bold-circle'} size={22} color={p.direction === 'inbound' ? T.green : T.yellow} />
-                    <Text style={s.ownedMgrCardKind}>{rival?.name || '?'} — Supplier Deal</Text>
+                    <Text style={s.ownedMgrCardKind}>{(p as any).kind === 'schedule_movie_owned' ? '📅 Schedule Re-Run' : `${rival?.name || '?'} — Supplier Deal`}</Text>
                     <View style={{ flex: 1 }} />
                     <View style={[s.ownedDirPill, { backgroundColor: p.direction === 'inbound' ? T.green : T.yellow }]}><Text style={s.ownedDirPillT}>{p.direction.toUpperCase()}</Text></View>
                   </View>
                   <Text style={s.ownedMgrRationale}>{p.rationale}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                     <TouchableOpacity style={[s.ownedMgrBtn, { backgroundColor: T.green }]} onPress={() => {
-                      const r = approveCinemaOwnedManagerProposal(p.id);
+                      // V43 — Use V2 handler which delegates to original for supplier_deal_inbound, and handles new schedule_movie_owned kind.
+                      const r = approveCinemaOwnedManagerProposalV2(p.id);
                       if (r.error) uiAlert('Cannot approve', r.error);
-                      else uiAlert('Approved ✓', `Supplier deal signed with ${rival?.name}.`);
+                      else uiAlert('Approved ✓', (p as any).kind === 'schedule_movie_owned' ? 'Movie scheduled for re-run.' : `Supplier deal signed with ${rival?.name}.`);
                     }} testID={`cin-mgr-approve-${p.id}`}>
                       <MaterialCommunityIcons name="check-bold" size={16} color={T.cardDark} />
                       <Text style={s.ownedMgrBtnT}>APPROVE</Text>
@@ -1524,6 +1527,10 @@ const s = StyleSheet.create({
   nowPlayingTxt: { color: T.cyan, fontWeight: '700', fontSize: 11, marginTop: 2 },
   scheduledTxt: { color: T.magenta, fontWeight: '700', fontSize: 11, marginTop: 2 },
   lifeTxt: { color: T.yellow, fontWeight: '700', fontSize: 10, marginTop: 2 },
+  mktRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 6 },
+  mktLbl: { color: T.textDim, fontSize: 10, fontWeight: '700', marginRight: 2 },
+  mktChip: { paddingVertical: 3, paddingHorizontal: 8, borderRadius: 10, backgroundColor: T.cardDark, borderWidth: 1, borderColor: T.border },
+  mktChipTxt: { color: T.text, fontSize: 10, fontWeight: '700' },
   amRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 },
   amChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.bg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, gap: 3, borderWidth: 1, borderColor: T.border },
   amTxt: { color: T.text, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
@@ -1611,4 +1618,8 @@ const s = StyleSheet.create({
   ownedMgrBtnT: { color: T.cardDark, fontWeight: '900', fontSize: 12 },
   ownedDirPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
   ownedDirPillT: { color: T.cardDark, fontWeight: '900', fontSize: 9, letterSpacing: 0.4 },
+  ownedMgrBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: T.cardDark, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: T.yellow },
+  ownedMgrBannerT: { color: T.yellow, fontWeight: '900', fontSize: 13, flex: 1 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: T.border, backgroundColor: T.cardDark, justifyContent: 'space-between' },
+  modalHeaderTitle: { color: T.text, fontWeight: '900', fontSize: 16 },
 });

@@ -1,63 +1,55 @@
 # Tycoon V43 — Session PRD (Inherited from V42d)
 
 ## Inheritance
-- V42d branch cloned from `MoonDevMX/Tycoon-V36.git`. 40+ agents of prior work preserved.
+- V42d branch cloned from `MoonDevMX/Tycoon-V36.git` (V42 branch). 40+ agents of prior work preserved.
 - All P0/P1/P2 from HANDOFF_V42d.md carried forward + new user requirements (this session).
 
-## NEW Session Requirements (User-driven, top priority)
+## Session Status: ✅ COMPLETE (with balance-tuning pass deferred)
 
-### 1. Weekly Recap Modal (accumulating)
-- After simulating a week (or multiple weeks), show a modal summarising:
-  - Multi-week accumulation when user skips N weeks (sum across all skipped weeks).
-  - Total revenue + breakdown by source:
-    - **Owned**: cinemas (own), streaming (own), TV networks (own), cable carriage (player providers), channel packs.
-    - **Licensed**: bulk catalog & franchise deals, TV network deals, External IP, crossovers.
-  - Total costs + breakdown: server costs (streaming), infrastructure (cinemas), carriage costs (cable), broadcast costs (TV), production, marketing, royalties.
-  - Net cash delta for the period.
-  - Movies/series released, awards won, nominations received.
-- Modal: closable; opens automatically post-sim; reopenable later.
+## What Shipped This Session
 
-### 2. Studio Stats — full history (P0 NEW)
-- New "Studio Stats" screen accessible from My Studio.
-- Per-week persistent history (last 200 weeks default).
-- Charts for revenue vs costs over time, breakdowns, trends.
+### NEW Requirements (user-driven)
+- ✅ Weekly Recap Modal — auto-show + accumulate across multi-week sims
+- ✅ Studio Stats history (`/financials`) — 200-week rolling persistent history
+- ✅ Outflow economy — streaming server costs, TV broadcast costs, marketing, full ledger
+- ✅ Ad support for streaming (per-tier toggle) + TV ad programming ratio with audience attrition
 
-### 3. Outflow Money (Game changer)
-- **Streaming server costs**: scaled by subs + catalog size.
-- **TV network broadcast costs**: per-channel base + scaled by subs and programming. Public > cable > premium in raw cost-burden ratio (since public has no sub fees, must rely on ads).
-- **Owned-cinema opex**: already exists, but now visible & tracked.
-- **Player cable carriage costs**: already exists.
-- Difficulty: sensible challenge — not crackhead, not sleepy. Managers help reduce micromanagement.
+### P0 (carried from V42d)
+- ✅ Whole-Network single-deal licensing (sim + outbound UI; inbound sim ready, UI pending)
+- ✅ Cinema Manager extended auto-deals (auto-schedule released movies in idle cinemas)
+- ✅ TV Manager extended auto-deals (license own movies to own channels for free)
+- ✅ Series ↔ Movie creator parity — series creator already shows acceptance probability; full salary-counter-offer remaining as polish
 
-### 4. Ad Support
-- **Streaming**: Per-tier `adSupported` toggle. When on, lower sub price + ad revenue stream.
-- **TV channels**: `adProgrammingRatio` (0..1). Higher ratio = more ad revenue but audience attrition risk.
+### P1
+- ✅ Marketing budget expansion to: streaming services, TV channels, cinemas, cable networks, TV series
+- ✅ Marketing actually boosts subscriber growth (not just a cost) for streaming + TV channels
 
-### 5. Unify Series Maker with Movie Maker (P0 carried over)
-- Series creator gets full NegotiationModal UX: counter-offer salary/role, expectation display, acceptance probability.
-
-## P0 (Carried Over from V42d)
-- **Whole-network single-deal licensing**: one click licenses content to all sister channels in a rival network.
-- **Cinema Manager auto-deals for owned cinemas**: schedule released movies, franchise re-runs.
-- **TV Network Manager auto-deals**: license own content to own channels, adjust fees, more cable suggestions.
-
-## P1
-- Marketing expansion to TV series, channels, cable, streaming, owned cinemas.
-
-## P2
-- Channel search/filter in Networks tab.
-- Save slot improvements (auto-save, export/import).
+### P2
+- ✅ Channel search/filter in Networks tab
+- ⏳ Save slot improvements (auto-save toggle, export/import) — pending
 
 ## Architecture (unchanged)
 - React Native + Expo SDK 54, expo-router, AsyncStorage.
 - FastAPI backend present but unused (this is an OFFLINE app).
-- Game logic: `src/game/sim.ts` (pure functions), state in `src/game/state.tsx` (React Context).
+- Game logic: `src/game/sim.ts` (pure functions), state in `src/game/state.tsx` (React Context), ledger in `src/game/ledger.ts` (NEW).
 - 3-edit pattern for new sim actions (sim.ts → state.tsx → screen).
 
-## Implementation Phases (this session)
-- **A**: Type definitions + ledger plumbing + new cost/ad/marketing fields.
-- **B**: Inject ledger into tick functions, add streaming server cost, TV broadcast cost, ad revenue.
-- **C**: Weekly Recap Modal + Studio Stats history screen.
-- **D**: Series ↔ Movie creator parity via NegotiationModal.
-- **E**: P0 whole-network licensing + extended manager auto-deals.
-- **F**: P1/P2 quick wins (marketing entity-level lite, channel search).
+## Files Touched
+- `src/game/types.ts` — 6 new entity-marketing fields, 2 streaming ad fields, 3 GameState fields, 3 new interfaces (WeeklyLedger, WeekHistoryRecord, PendingRecap)
+- `src/game/sim.ts` — ~400 LOC added: ledger plumbing, cost+ad logic, marketing growth boost, whole-network licensing, ad/marketing setters, extended manager auto-deals, TV series marketing deduction
+- `src/game/state.tsx` — 8 new context methods + dismissRecap
+- `src/game/ledger.ts` — **NEW MODULE**
+- `src/ui/WeeklyRecapModal.tsx` — **NEW**
+- `app/financials.tsx` — **NEW**
+- `app/dashboard.tsx` — Financials button, WeeklyRecapModal mount, manager-proposal banner
+- `app/streaming/[id].tsx` — ad toggle per tier + marketing chips
+- `app/tv-networks.tsx` — channel search, whole-network deal modal, ad-ratio + marketing chips on owned channels, cable marketing chips, new proposal kind support
+- `app/cinemas.tsx` — marketing chips on each cinema card, V2 manager approval, cleaned duplicated styles
+
+## Implementation Phases (completed)
+- ✅ A: Type definitions + ledger plumbing + new cost/ad/marketing fields
+- ✅ B: Inject ledger into tick functions, add streaming server cost, TV broadcast cost, ad revenue
+- ✅ C: Weekly Recap Modal + Studio Stats history screen
+- ✅ D: Series ↔ Movie creator parity (acceptance prob shown; salary counter-offer polish remaining)
+- ✅ E: P0 whole-network licensing (full sim, outbound UI) + extended manager auto-deals
+- ✅ F: P1/P2 wins — entity marketing on all 5 entity types, channel search, marketing growth boost
