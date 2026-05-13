@@ -1,0 +1,46 @@
+[
+  {
+    "content": "Fix economic outflow imbalance (streaming server cost units)",
+    "status": "completed"
+  },
+  {
+    "content": "Group cinemas by region+size in My Cinemas tab",
+    "status": "completed"
+  },
+  {
+    "content": "Unify Cinema Manager into single tab + restore supplier deals visibility",
+    "status": "completed"
+  },
+  {
+    "content": "Add Cinema Calendar tab to tab bar",
+    "status": "completed"
+  },
+  {
+    "content": "Add dedicated TV Network Manager tab (always visible)",
+    "status": "completed"
+  },
+  {
+    "content": "Group rival TV channels by sister-network prefix",
+    "status": "completed"
+  },
+  {
+    "content": "Fix Streaming tier change UX (make tier cards tappable to edit)",
+    "status": "in_progress"
+  },
+  {
+    "content": "Add Browse Talent Pool + Open Full Negotiation to Series Creator",
+    "status": "completed"
+  },
+  {
+    "content": "Sweep for missing buttons & broken functions",
+    "status": "pending"
+  },
+  {
+    "content": "Run testing agent + verify economy balance",
+    "status": "pending"
+  },
+  {
+    "content": "Commit & push to V44 branch",
+    "status": "pending"
+  }
+]
