@@ -903,6 +903,14 @@ export function negotiateMovieLicense(state: GameState, serviceId: string, args:
   if (!movie) return { state, error: 'Movie not found.' };
   if (movie.studioId === state.player.id) return { state, error: 'You own this title.' };
   if (movie.status !== 'released') return { state, error: 'Cannot license unreleased titles.' };
+  // V44 — Reject negotiation early if another service has an active exclusive lock.
+  const negLock = findMovieExclusivityLock(state, args.movieId, serviceId);
+  if (negLock) {
+    const why = negLock.kind === 'owner_exclusive'
+      ? `${negLock.ownerStudioName} keeps this title exclusive on ${negLock.svcName}.`
+      : `Locked exclusively to ${negLock.svcName} (${negLock.ownerStudioName}) until ${negLock.expiresLabel}.`;
+    return { state, error: `🔒 ${why}` };
+  }
   const owner = state.rivals.find(r => r.id === movie.studioId);
   const fr = movie.franchiseId ? state.franchises.find(f => f.id === movie.franchiseId) : undefined;
   const fairFee = computeLicenseFee(movie, args.yearsLicensed, state.week, state.year, {
@@ -942,6 +950,46 @@ export interface LicenseMovieArgs {
   exclusivity?: boolean; // negotiated exclusivity flag — multiplies fee 1.6×
 }
 
+// V44 — GLOBAL EXCLUSIVITY CHECKER. Returns info about who locks this movie exclusively, or null.
+// Sources of an exclusive lock:
+//   1. A streaming service has the movie in its licensedMovies with exclusivity:true and not yet expired.
+//   2. The OWNER's streaming service marks the movie in exclusiveMovieIds (owner's own exclusive — locks out everyone else).
+//   3. An IP-license offer was closed with exclusivity:true and is still active (covers franchise IP).
+// Pass excludingServiceId to skip the calling service's own license (used when EDITING an existing license).
+export interface ExclusivityLock { svcId: string; svcName: string; ownerStudioId: string; ownerStudioName: string; kind: 'licensed' | 'owner_exclusive'; expiresLabel?: string; }
+export function findMovieExclusivityLock(state: GameState, movieId: string, excludingServiceId?: string): ExclusivityLock | null {
+  const nowTotal = state.year * WEEKS_PER_YEAR + state.week;
+  const allSvcs = state.streamingServices || [];
+  const movie = state.movies.find(m => m.id === movieId);
+  if (!movie) return null;
+  // 2 — Owner marked it as exclusive on their OWN service.
+  for (const svc of allSvcs) {
+    if (svc.id === excludingServiceId) continue;
+    if ((svc.exclusiveMovieIds || []).includes(movieId) && svc.studioId === movie.studioId) {
+      const ownerStudio = svc.studioId === state.player.id ? state.player : state.rivals.find(r => r.id === svc.studioId);
+      return { svcId: svc.id, svcName: svc.name, ownerStudioId: svc.studioId, ownerStudioName: ownerStudio?.name || '?', kind: 'owner_exclusive' };
+    }
+  }
+  // 1 — Licensed exclusively to ANY service (owner or otherwise).
+  for (const svc of allSvcs) {
+    if (svc.id === excludingServiceId) continue;
+    const lic = (svc.licensedMovies || []).find(l => l.movieId === movieId && l.exclusivity);
+    if (!lic) continue;
+    const expTotal = lic.expiresYear * WEEKS_PER_YEAR + lic.expiresWeek;
+    if (expTotal < nowTotal) continue; // expired
+    const ownerStudio = svc.studioId === state.player.id ? state.player : state.rivals.find(r => r.id === svc.studioId);
+    return {
+      svcId: svc.id,
+      svcName: svc.name,
+      ownerStudioId: svc.studioId,
+      ownerStudioName: ownerStudio?.name || '?',
+      kind: 'licensed',
+      expiresLabel: `Y${lic.expiresYear} W${lic.expiresWeek}`,
+    };
+  }
+  return null;
+}
+
 export function licenseMovieToStreaming(state: GameState, serviceId: string, args: LicenseMovieArgs): { state: GameState; error?: string; fee?: number } {
   const svcIdx = (state.streamingServices || []).findIndex(s => s.id === serviceId && s.studioId === state.player.id);
   if (svcIdx < 0) return { state, error: 'Service not found.' };
@@ -955,6 +1003,22 @@ export function licenseMovieToStreaming(state: GameState, serviceId: string, arg
   const cur = { ...services[svcIdx] };
   const existingLicense = (cur.licensedMovies || []).find(l => l.movieId === args.movieId);
   if (existingLicense) return { state, error: 'Already licensed on this service.' };
+
+  // V44 — Block if another service has an active exclusive lock on this title.
+  const lock = findMovieExclusivityLock(state, args.movieId, serviceId);
+  if (lock) {
+    const why = lock.kind === 'owner_exclusive'
+      ? `${lock.ownerStudioName} keeps this title exclusive on ${lock.svcName}.`
+      : `Locked exclusively to ${lock.svcName} (${lock.ownerStudioName}) until ${lock.expiresLabel}.`;
+    return { state, error: `🔒 ${why}` };
+  }
+  // V44 — Also block if the player itself already has this movie in another of their services (any kind of license).
+  for (const otherSvc of services) {
+    if (otherSvc.id === serviceId) continue;
+    if (otherSvc.studioId !== state.player.id) continue;
+    const dup = (otherSvc.licensedMovies || []).find(l => l.movieId === args.movieId);
+    if (dup) return { state, error: `Already licensed on your other service "${otherSvc.name}".` };
+  }
 
   const owner = state.rivals.find(r => r.id === movie.studioId);
   const fr = movie.franchiseId ? state.franchises.find(f => f.id === movie.franchiseId) : undefined;
@@ -1608,6 +1672,17 @@ export function acceptLicenseOffer(state: GameState, offerId: string): { state: 
   const svcIdx = (state.streamingServices || []).findIndex(s => s.id === offer.serviceId);
   if (svcIdx < 0) return { state, error: 'Streaming service no longer exists.' };
   const svc = state.streamingServices[svcIdx];
+  // V44 — Block accept if movie is exclusively locked elsewhere (or already in this service).
+  const accLock = findMovieExclusivityLock(state, offer.movieId, offer.serviceId);
+  if (accLock) {
+    const why = accLock.kind === 'owner_exclusive'
+      ? `${accLock.ownerStudioName} keeps this title exclusive on ${accLock.svcName}.`
+      : `Locked exclusively to ${accLock.svcName} (${accLock.ownerStudioName}) until ${accLock.expiresLabel}.`;
+    return { state, error: `🔒 ${why}` };
+  }
+  if ((svc.licensedMovies || []).some(l => l.movieId === offer.movieId)) {
+    return { state, error: 'Already licensed on this service.' };
+  }
 
   let endW = state.week + offer.years * WEEKS_PER_YEAR;
   let endY = state.year;
@@ -2731,6 +2806,19 @@ export function proposeBulkCatalogLicense(state: GameState, args: { fromRivalStu
   }
   if (dealKind === 'future_releases') {
     if (!args.futureMovieCount || args.futureMovieCount < 1 || args.futureMovieCount > 50) return { state, error: 'Movie count must be 1–50.' };
+  }
+  // V44 — Block bulk deal if any of the selected titles is exclusively locked elsewhere.
+  if (dealKind === 'catalog' || dealKind === 'franchise_bulk') {
+    const idsToCheck = dealKind === 'catalog'
+      ? args.movieIds
+      : state.movies.filter(m => m.franchiseId === args.franchiseId).map(m => m.id);
+    for (const mid of idsToCheck) {
+      const lock = findMovieExclusivityLock(state, mid, args.serviceId);
+      if (lock) {
+        const movie = state.movies.find(m => m.id === mid);
+        return { state, error: `🔒 "${movie?.title || mid}" is exclusively locked to ${lock.svcName} (${lock.ownerStudioName})${lock.expiresLabel ? ` until ${lock.expiresLabel}` : ''}.` };
+      }
+    }
   }
   const offer: BulkCatalogOffer = {
     id: uid('bco_'),
@@ -4309,6 +4397,14 @@ export function proposeTVNetworkDeal(state: GameState, args: { networkId: string
   if (!net) return { state, error: 'Network not found.' };
   if (args.movieIds.length === 0) return { state, error: 'Select at least one movie.' };
   if (args.years < 1 || args.years > 10) return { state, error: 'Years must be 1–10.' };
+  // V44 — Reject if any movie is locked exclusively elsewhere (streaming/cinema/etc.).
+  for (const mid of args.movieIds) {
+    const lock = findMovieExclusivityLock(state, mid);
+    if (lock) {
+      const movie = state.movies.find(m => m.id === mid);
+      return { state, error: `🔒 "${movie?.title || mid}" is exclusively locked to ${lock.svcName} (${lock.ownerStudioName})${lock.expiresLabel ? ` until ${lock.expiresLabel}` : ''}.` };
+    }
+  }
   const fair = quoteTVNetworkDeal(st0, { networkId: args.networkId, movieIds: args.movieIds, years: args.years, exclusivity: args.exclusivity }).feeB;
   if (fair <= 0) return { state, error: 'No eligible movies.' };
   const tolerance = 0.20;

@@ -127,6 +127,43 @@ User: *"Series creator is still a messy big thing that can't be used as it's not
 
 This achieves the long-requested **series ↔ movie parity** for talent flows.
 
+### 3.9 Streaming catalog rows — tier-edit / remove buttons "not responding"
+User: *"Buttons not responding like the ones changing tiers after movie was introduced in streaming services."*
+
+**Root cause**: The whole catalog row was a `<TouchableOpacity>` that navigated to `/movie/{id}`. The nested per-row buttons (layers-edit, remove, exclusive-star) were inner TouchableOpacities. On React Native Web, even with `e.stopPropagation()`, the outer press handler still fired after the inner one — so tapping "edit tiers" navigated away before the modal could open.
+
+**Fix** (`streaming/[id].tsx`): Replaced the outer `<TouchableOpacity>` with a `<View>`. Only the **icon + title area** is now a TouchableOpacity that navigates (`testID: catalog-open-{id}`). Each action button is its own sibling TouchableOpacity. Tier-edit, remove, bulk-check, and exclusive-toggle all work reliably.
+
+### 3.10 Global Exclusivity Enforcement
+User: *"I was able to license a movie that was already 'exclusive'. Exclusives are exclusives everywhere cinemas franchises movies channels etc tv shows etc."*
+
+**Fix** (`sim.ts`): Added a public top-level helper:
+```ts
+export function findMovieExclusivityLock(state, movieId, excludingServiceId?): ExclusivityLock | null
+```
+It scans all streaming services for:
+1. Owner-exclusive (`svc.exclusiveMovieIds` on the owner's own service)
+2. Licensed-exclusive (`svc.licensedMovies[*].exclusivity === true && not expired`)
+
+**Enforced inside**:
+- `licenseMovieToStreaming` — blocks new license if locked elsewhere; **also blocks duplicate license on a different player service** (the "license again" bug).
+- `negotiateMovieLicense` — same check, fails fast before AI cost calc.
+- `proposeBulkCatalogLicense` — every movie in a catalog/franchise bulk deal is checked.
+- `acceptLicenseOffer` — player can't accept a rival offer for a title that's been re-locked since the offer was sent.
+- `proposeTVNetworkDeal` — TV broadcast deals respect streaming-exclusives too.
+
+**UI feedback** (`streaming/[id].tsx`):
+- New `exclusiveLockMap` memo precomputes per-movie lock state.
+- Browse Licensable list renders locked rows with `opacity 0.6`, orange border, 🔒 icon, and a **disabled "Locked" button** showing *"🔒 EXCLUSIVE to {svc} ({owner}) until {expiry}"*.
+- Catalog rows show clear badges: `★ OWN-EXCL` for owned-exclusive titles, `🔒 EXCL LICENSE` for licensed-exclusive titles. Players know exactly what's locked.
+
+### 3.11 Marketing button → wrong page
+User: *"Marketing tab was a duplicate of current movies?? Bugged."*
+
+**Root cause** (`dashboard.tsx`): The Marketing button branched: if 0 in-production movies → redirected to `/current-movies`; if ≥1 → jumped directly to `/marketing/{lastMovieId}` (a specific movie's plan). Never showed the actual Marketing list page.
+
+**Fix**: Always navigate to `/marketing` (the Marketing Plans index), which shows the proper list with budget bars + edit CTAs.
+
 ---
 
 ## 4 · File Map (V44 touches)

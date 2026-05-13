@@ -1,22 +1,18 @@
 [
   {
-    "content": "Fix economic outflow imbalance (streaming server cost units)",
+    "content": "Fix economic outflow imbalance",
     "status": "completed"
   },
   {
-    "content": "Group cinemas by region+size in My Cinemas tab",
+    "content": "Group cinemas by region+size",
     "status": "completed"
   },
   {
-    "content": "Unify Cinema Manager into single tab + restore supplier deals visibility",
+    "content": "Unify Cinema Manager + Calendar tab",
     "status": "completed"
   },
   {
-    "content": "Add Cinema Calendar tab to tab bar",
-    "status": "completed"
-  },
-  {
-    "content": "Add dedicated TV Network Manager tab (always visible)",
+    "content": "Add TV Network Manager tab",
     "status": "completed"
   },
   {
@@ -24,20 +20,24 @@
     "status": "completed"
   },
   {
-    "content": "Fix Streaming tier change UX (make tier cards tappable to edit)",
-    "status": "in_progress"
-  },
-  {
-    "content": "Add Browse Talent Pool + Open Full Negotiation to Series Creator",
+    "content": "Add Browse Talent Pool + Negotiate to Series Creator",
     "status": "completed"
   },
   {
-    "content": "Sweep for missing buttons & broken functions",
-    "status": "pending"
+    "content": "Fix nested TouchableOpacity on streaming catalog rows (tier-edit no-op)",
+    "status": "completed"
   },
   {
-    "content": "Run testing agent + verify economy balance",
-    "status": "pending"
+    "content": "Add global exclusivity-lock checker; enforce on streaming/TV/bulk licenses; clear UI lock indicators",
+    "status": "completed"
+  },
+  {
+    "content": "Fix Marketing tab navigation (was redirecting to current-movies)",
+    "status": "completed"
+  },
+  {
+    "content": "Run testing agent + manual coherence sweep",
+    "status": "in_progress"
   },
   {
     "content": "Commit & push to V44 branch",

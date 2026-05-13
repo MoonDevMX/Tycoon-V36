@@ -6,7 +6,7 @@ import { useMemo, useState, useEffect, useRef } from 'react';
 import { useGame } from '../../src/game/state';
 import { T } from '../../src/ui/theme';
 import { TopBar, NeonStat, SectionHeader } from '../../src/ui/components';
-import { TIER_PERIOD_LABEL, effectiveMonthlyPrice } from '../../src/game/data';
+import { TIER_PERIOD_LABEL, effectiveMonthlyPrice, WEEKS_PER_YEAR as WEEKS_PER_YEAR_LOCAL } from '../../src/game/data';
 import { computeLicenseFee } from '../../src/game/sim';
 import { SubscriptionTier, TierPeriod } from '../../src/game/types';
 
@@ -102,6 +102,37 @@ export default function StreamingDetail() {
       !svc.catalogMovieIds.includes(m.id),
     ).sort((a, b) => b.boxOffice - a.boxOffice);
   }, [state, svc, isMine]);
+
+  // V44 — Lookup table: which titles are exclusively locked elsewhere (so we disable the License button).
+  const exclusiveLockMap = useMemo(() => {
+    if (!state || !svc) return {} as Record<string, { svcName: string; ownerName: string; expiresLabel?: string; kind: string }>;
+    const out: Record<string, { svcName: string; ownerName: string; expiresLabel?: string; kind: string }> = {};
+    const nowTotal = state.year * WEEKS_PER_YEAR_LOCAL + state.week;
+    for (const m of state.movies) {
+      // Owner-exclusive
+      for (const s2 of state.streamingServices || []) {
+        if (s2.id === svc.id) continue;
+        if ((s2.exclusiveMovieIds || []).includes(m.id) && s2.studioId === m.studioId) {
+          const ownerName = s2.studioId === state.player.id ? state.player.name : state.rivals.find(r => r.id === s2.studioId)?.name || '?';
+          out[m.id] = { svcName: s2.name, ownerName, kind: 'owner_exclusive' };
+          break;
+        }
+      }
+      if (out[m.id]) continue;
+      // Licensed exclusive
+      for (const s2 of state.streamingServices || []) {
+        if (s2.id === svc.id) continue;
+        const lic = (s2.licensedMovies || []).find(l => l.movieId === m.id && l.exclusivity);
+        if (!lic) continue;
+        const exp = lic.expiresYear * WEEKS_PER_YEAR_LOCAL + lic.expiresWeek;
+        if (exp < nowTotal) continue;
+        const ownerName = s2.studioId === state.player.id ? state.player.name : state.rivals.find(r => r.id === s2.studioId)?.name || '?';
+        out[m.id] = { svcName: s2.name, ownerName, expiresLabel: `Y${lic.expiresYear} W${lic.expiresWeek}`, kind: 'licensed' };
+        break;
+      }
+    }
+    return out;
+  }, [state, svc]);
 
   if (!state || !svc || !studio) {
     return (
@@ -575,27 +606,41 @@ export default function StreamingDetail() {
               const owner = state.rivals.find(r => r.id === m.studioId);
               const fee1 = computeLicenseFee(m, 1, state.week, state.year);
               const fee3 = computeLicenseFee(m, 3, state.week, state.year);
+              const lock = exclusiveLockMap[m.id];
               return (
-                <View key={m.id} style={s.movieRow}>
+                <View key={m.id} style={[s.movieRow, lock && { opacity: 0.6, borderColor: T.orange, borderWidth: 1 }]}>
                   <View style={[s.movieIcon, { backgroundColor: m.iconBg }]}>
                     <MaterialCommunityIcons name={m.iconKey as any} size={18} color="#fff" />
                   </View>
                   <View style={{ flex: 1, paddingHorizontal: 8 }}>
-                    <Text style={s.movieTitle} numberOfLines={1}>{m.title}</Text>
+                    <Text style={s.movieTitle} numberOfLines={1}>{m.title}{lock ? ' 🔒' : ''}</Text>
                     <Text style={s.movieSub}>{owner?.name} · {m.brand} · Critic {m.criticScore} · ${(m.boxOffice * 1000).toFixed(0)}M BO</Text>
-                    <Text style={[s.movieSub, { color: T.yellow }]}>1y: ${fee1.toFixed(1)}M · 3y: ${fee3.toFixed(1)}M</Text>
+                    {lock ? (
+                      <Text style={[s.movieSub, { color: T.orange, fontWeight: '800' }]} numberOfLines={2}>
+                        🔒 EXCLUSIVE to {lock.svcName} ({lock.ownerName}){lock.expiresLabel ? ` until ${lock.expiresLabel}` : ''}
+                      </Text>
+                    ) : (
+                      <Text style={[s.movieSub, { color: T.yellow }]}>1y: ${fee1.toFixed(1)}M · 3y: ${fee3.toFixed(1)}M</Text>
+                    )}
                   </View>
-                  <TouchableOpacity
-                    style={[s.addBtn, { backgroundColor: T.yellow }]}
-                    onPress={() => {
-                      setLicenseMovieId(m.id);
-                      setLicenseYears(3);
-                      setLicenseTierIds(svc.tiers.map(t => t.id));
-                    }}
-                    testID={`license-${m.id}`}>
-                    <MaterialCommunityIcons name="cash" size={16} color={T.cardDark} />
-                    <Text style={s.addBtnTxt}>License</Text>
-                  </TouchableOpacity>
+                  {lock ? (
+                    <View style={[s.addBtn, { backgroundColor: T.cardDark, borderWidth: 1, borderColor: T.orange }]}>
+                      <MaterialCommunityIcons name="lock" size={16} color={T.orange} />
+                      <Text style={[s.addBtnTxt, { color: T.orange }]}>Locked</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={[s.addBtn, { backgroundColor: T.yellow }]}
+                      onPress={() => {
+                        setLicenseMovieId(m.id);
+                        setLicenseYears(3);
+                        setLicenseTierIds(svc.tiers.map(t => t.id));
+                      }}
+                      testID={`license-${m.id}`}>
+                      <MaterialCommunityIcons name="cash" size={16} color={T.cardDark} />
+                      <Text style={s.addBtnTxt}>License</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               );
             })}
@@ -611,37 +656,49 @@ export default function StreamingDetail() {
             ? 'All tiers'
             : access.map(tid => svc.tiers.find(t => t.id === tid)?.name || '?').join(' · ');
           const isOwned = m.studioId === state.player.id;
+          // V44 — Detect license exclusivity for licensed-in titles
+          const lic = (svc.licensedMovies || []).find(l => l.movieId === m.id);
+          const isLicExclusive = !!lic?.exclusivity;
+          const exclusiveBadge = (isOwned && isExcl) ? ' ★ OWN-EXCL' : isLicExclusive ? ' 🔒 EXCL LICENSE' : '';
           const isBulkSelected = bulkSelectedMovieIds.includes(m.id);
           return (
-            <TouchableOpacity
+            <View
               key={m.id}
               style={[s.movieRow, isBulkSelected && { borderLeftWidth: 4, borderLeftColor: T.magenta }]}
-              onPress={() => {
-                if (bulkSelectMode && isMine) {
-                  setBulkSelectedMovieIds(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id]);
-                } else {
-                  router.push(`/movie/${m.id}`);
-                }
-              }}
               testID={`catalog-row-${m.id}`}
             >
               {bulkSelectMode && isMine && (
-                <View style={[s.bulkCheckbox, isBulkSelected && { backgroundColor: T.magenta, borderColor: T.magenta }]} testID={`bulk-check-${m.id}`}>
+                <TouchableOpacity
+                  style={[s.bulkCheckbox, isBulkSelected && { backgroundColor: T.magenta, borderColor: T.magenta }]}
+                  onPress={() => setBulkSelectedMovieIds(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id])}
+                  testID={`bulk-check-${m.id}`}
+                >
                   {isBulkSelected ? <MaterialCommunityIcons name="check" size={14} color={T.cardDark} /> : null}
-                </View>
+                </TouchableOpacity>
               )}
-              <View style={[s.movieIcon, { backgroundColor: m.iconBg }]}>
-                <MaterialCommunityIcons name={m.iconKey as any} size={18} color="#fff" />
-              </View>
-              <View style={{ flex: 1, paddingHorizontal: 8 }}>
-                <Text style={s.movieTitle} numberOfLines={1}>{m.title}{isExcl ? ' ★' : ''}</Text>
-                <Text style={s.movieSub}>Y{m.releaseYear} · {m.brand} · Critic {m.criticScore}</Text>
-                <Text style={[s.movieSub, { color: T.cyan }]} numberOfLines={1}>📺 {tierAccessLabel}</Text>
-              </View>
+              <TouchableOpacity
+                style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+                onPress={() => {
+                  if (bulkSelectMode && isMine) {
+                    setBulkSelectedMovieIds(prev => prev.includes(m.id) ? prev.filter(x => x !== m.id) : [...prev, m.id]);
+                  } else {
+                    router.push(`/movie/${m.id}`);
+                  }
+                }}
+                testID={`catalog-open-${m.id}`}
+              >
+                <View style={[s.movieIcon, { backgroundColor: m.iconBg }]}>
+                  <MaterialCommunityIcons name={m.iconKey as any} size={18} color="#fff" />
+                </View>
+                <View style={{ flex: 1, paddingHorizontal: 8 }}>
+                  <Text style={s.movieTitle} numberOfLines={1}>{m.title}{exclusiveBadge}</Text>
+                  <Text style={s.movieSub}>Y{m.releaseYear} · {m.brand} · Critic {m.criticScore}</Text>
+                  <Text style={[s.movieSub, { color: T.cyan }]} numberOfLines={1}>📺 {tierAccessLabel}</Text>
+                </View>
+              </TouchableOpacity>
               {!bulkSelectMode && isMine && !editingService && isOwned && (
                 <TouchableOpacity
-                  onPress={(e) => {
-                    e.stopPropagation?.();
+                  onPress={() => {
                     setEditTierMovieId(m.id);
                     setEditTierIds(access && access.length ? [...access] : svc.tiers.map(t => t.id));
                   }}
@@ -657,8 +714,7 @@ export default function StreamingDetail() {
                 if (!lic) return null;
                 return (
                   <TouchableOpacity
-                    onPress={(e) => {
-                      e.stopPropagation?.();
+                    onPress={() => {
                       setEditLicTierMovieId(m.id);
                       setEditLicTierIds(lic.tierIds && lic.tierIds.length ? [...lic.tierIds] : svc.tiers.map(t => t.id));
                     }}
@@ -683,7 +739,7 @@ export default function StreamingDetail() {
                   <MaterialCommunityIcons name="close" size={18} color={T.orange} />
                 </TouchableOpacity>
               )}
-            </TouchableOpacity>
+            </View>
           );
         })}
       </ScrollView>
