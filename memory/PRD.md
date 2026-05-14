@@ -1,55 +1,47 @@
-# Tycoon V43 — Session PRD (Inherited from V42d)
+# Tycoon V44 — Session PRD (Inherited from V43)
 
 ## Inheritance
-- V42d branch cloned from `MoonDevMX/Tycoon-V36.git` (V42 branch). 40+ agents of prior work preserved.
-- All P0/P1/P2 from HANDOFF_V42d.md carried forward + new user requirements (this session).
+- V44 branched from `MoonDevMX/Tycoon-V36.git` (V43 branch). 41 agents of prior work preserved.
+- All P0/P1/P2 from HANDOFF_V43.md carried forward.
 
-## Session Status: ✅ COMPLETE (with balance-tuning pass deferred)
+## Session Status: ✅ V44 BUG-FIX RELEASE COMPLETE
 
-## What Shipped This Session
+## V44 Bug Fixes (this session)
 
-### NEW Requirements (user-driven)
-- ✅ Weekly Recap Modal — auto-show + accumulate across multi-week sims
-- ✅ Studio Stats history (`/financials`) — 200-week rolling persistent history
-- ✅ Outflow economy — streaming server costs, TV broadcast costs, marketing, full ledger
-- ✅ Ad support for streaming (per-tier toggle) + TV ad programming ratio with audience attrition
+### Economy (P0 critical)
+- ✅ Streaming server cost was treating `svc.subscribers` (absolute count) as if in millions → $9T/mo. Fixed at `sim.ts ~2371` plus 2 companion units bugs (ad ARPU recompute, marketing-boost revenue recompute).
 
-### P0 (carried from V42d)
-- ✅ Whole-Network single-deal licensing (sim + outbound UI; inbound sim ready, UI pending)
-- ✅ Cinema Manager extended auto-deals (auto-schedule released movies in idle cinemas)
-- ✅ TV Manager extended auto-deals (license own movies to own channels for free)
-- ✅ Series ↔ Movie creator parity — series creator already shows acceptance probability; full salary-counter-offer remaining as polish
+### UI / UX
+- ✅ Cinemas — added missing **Calendar** tab to the tab bar.
+- ✅ Cinemas — **unified Manager tab** (chain + owned-cinema proposals together; no more split).
+- ✅ Cinemas — **grouped "My Cinemas"** by region+size into "SMALL CINEMAS × N" cards with expand/collapse.
+- ✅ TV Networks — Manager banner **always visible**; added dedicated **Manager tab**.
+- ✅ TV Networks — **grouped rival channels by sister-network prefix** with expand/collapse.
+- ✅ Series Creator — **"BROWSE TALENT DATABASE →"** CTA + per-cast **"Open Full Negotiation →"** button (parity with movie creator).
+- ✅ Streaming — prominent **EDIT TIERS** button + tappable tier cards.
+- ✅ Streaming catalog rows — fixed nested-TouchableOpacity bug (tier-edit/remove now responsive).
+- ✅ Marketing dashboard button — now routes to `/marketing` index (was misrouting to /current-movies).
 
-### P1
-- ✅ Marketing budget expansion to: streaming services, TV channels, cinemas, cable networks, TV series
-- ✅ Marketing actually boosts subscriber growth (not just a cost) for streaming + TV channels
+### Game Coherence (P0 critical)
+- ✅ **Global exclusivity lock enforcement** (`findMovieExclusivityLock` helper) — blocks duplicate / over-exclusive licensing across:
+  - `licenseMovieToStreaming`
+  - `negotiateMovieLicense`
+  - `proposeBulkCatalogLicense`
+  - `acceptLicenseOffer`
+  - `proposeTVNetworkDeal`
+- ✅ **UI lock indicators** — 🔒 EXCLUSIVE badges, disabled "Locked" buttons with reason text, OWN-EXCL vs EXCL LICENSE differentiation on catalog rows.
 
-### P2
-- ✅ Channel search/filter in Networks tab
-- ⏳ Save slot improvements (auto-save toggle, export/import) — pending
+## Pending for V45 (deferred to next session)
+1. **Whole-Network INBOUND UI** (~80 LOC) — sim ready, UI not yet built.
+2. **TV Series marketing chip row** (~30 LOC) — sim handles `setEntityMarketing('series', …)`; UI missing.
+3. **Apply marketing boost to cinemas + cable** (~30 LOC sim).
+4. **Series Creator inline DEAL SPLIT / CONTRACT chips** — full-screen path works; inline parity left.
+5. **Balance re-tuning** — after playthrough with V44 economy fix.
+6. **Save QoL** — auto-save toggle, clipboard import/export.
+7. **Studio Financials charts / sparklines**.
 
 ## Architecture (unchanged)
-- React Native + Expo SDK 54, expo-router, AsyncStorage.
-- FastAPI backend present but unused (this is an OFFLINE app).
-- Game logic: `src/game/sim.ts` (pure functions), state in `src/game/state.tsx` (React Context), ledger in `src/game/ledger.ts` (NEW).
-- 3-edit pattern for new sim actions (sim.ts → state.tsx → screen).
-
-## Files Touched
-- `src/game/types.ts` — 6 new entity-marketing fields, 2 streaming ad fields, 3 GameState fields, 3 new interfaces (WeeklyLedger, WeekHistoryRecord, PendingRecap)
-- `src/game/sim.ts` — ~400 LOC added: ledger plumbing, cost+ad logic, marketing growth boost, whole-network licensing, ad/marketing setters, extended manager auto-deals, TV series marketing deduction
-- `src/game/state.tsx` — 8 new context methods + dismissRecap
-- `src/game/ledger.ts` — **NEW MODULE**
-- `src/ui/WeeklyRecapModal.tsx` — **NEW**
-- `app/financials.tsx` — **NEW**
-- `app/dashboard.tsx` — Financials button, WeeklyRecapModal mount, manager-proposal banner
-- `app/streaming/[id].tsx` — ad toggle per tier + marketing chips
-- `app/tv-networks.tsx` — channel search, whole-network deal modal, ad-ratio + marketing chips on owned channels, cable marketing chips, new proposal kind support
-- `app/cinemas.tsx` — marketing chips on each cinema card, V2 manager approval, cleaned duplicated styles
-
-## Implementation Phases (completed)
-- ✅ A: Type definitions + ledger plumbing + new cost/ad/marketing fields
-- ✅ B: Inject ledger into tick functions, add streaming server cost, TV broadcast cost, ad revenue
-- ✅ C: Weekly Recap Modal + Studio Stats history screen
-- ✅ D: Series ↔ Movie creator parity (acceptance prob shown; salary counter-offer polish remaining)
-- ✅ E: P0 whole-network licensing (full sim, outbound UI) + extended manager auto-deals
-- ✅ F: P1/P2 wins — entity marketing on all 5 entity types, channel search, marketing growth boost
+- Expo SDK 54, expo-router, AsyncStorage. **OFFLINE app.** Backend (`/api/*`) unused for gameplay.
+- Sim: `frontend/src/game/sim.ts` (~6298 LOC), `state.tsx`, `data.ts`, `types.ts`, `ledger.ts`.
+- Storage key: `tycoon_v4` (preserved). Tests: `tests/test_simulator.py`.
+- Supervisor: `expo start --web --port 3000` (set in V44 in package.json).
