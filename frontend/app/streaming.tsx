@@ -28,6 +28,18 @@ export default function StreamingHub() {
   const currentTotalWeeks = state ? state.year * 48 + state.week : 0;
   const hotLicensableMovies = useMemo(() => {
     if (!state) return [];
+    const nowTotal = state.year * 48 + state.week;
+    // V44 — Helper: is this movie exclusively locked elsewhere?
+    const isLockedExclusive = (mid: string): boolean => {
+      for (const svc of state.streamingServices || []) {
+        const m = state.movies.find(mm => mm.id === mid);
+        if (!m) continue;
+        if ((svc.exclusiveMovieIds || []).includes(mid) && svc.studioId === m.studioId) return true;
+        const lic = (svc.licensedMovies || []).find(l => l.movieId === mid && l.exclusivity);
+        if (lic && (lic.expiresYear * 48 + lic.expiresWeek) >= nowTotal) return true;
+      }
+      return false;
+    };
     return state.movies.filter(m => {
       if (m.status !== 'released') return false;
       if (m.studioId === state.player.id) return false;
@@ -35,7 +47,9 @@ export default function StreamingHub() {
       const releaseTotalWeeks = (m.releaseYear || 0) * 48 + (m.releaseWeek || 0);
       if (currentTotalWeeks - releaseTotalWeeks < 8) return false;
       const inMy = playerServices.some(svc => svc.catalogMovieIds.includes(m.id) || (svc.licensedMovies || []).some(l => l.movieId === m.id));
-      return !inMy;
+      if (inMy) return false;
+      if (isLockedExclusive(m.id)) return false;
+      return true;
     }).sort((a, b) => b.boxOffice - a.boxOffice).slice(0, 8);
   }, [state, playerServices, currentTotalWeeks]);
 
