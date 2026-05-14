@@ -3953,11 +3953,13 @@ export function bulkLicenseMoviesToService(state: GameState, serviceId: string, 
 import type { OwnedCinema, OwnedCinemaSize } from './types';
 
 export const OWNED_CINEMA_SPECS: Record<OwnedCinemaSize, { screens: number; buildCost: number; weeklyOpex: number; label: string }> = {
-  // V42 — Cinemas rebalanced (was 2–3x more expensive). Build costs halved, opex unchanged.
-  small:  { screens: 2,  buildCost: 8,   weeklyOpex: 0.5, label: 'Small (2 screens)' },
-  medium: { screens: 6,  buildCost: 22,  weeklyOpex: 1.2, label: 'Medium (6 screens)' },
-  large:  { screens: 12, buildCost: 48,  weeklyOpex: 2.5, label: 'Large (12 screens)' },
-  mega:   { screens: 20, buildCost: 85,  weeklyOpex: 4.5, label: 'Mega (20 screens)' },
+  // V44.1 — Cinema opex rebalance. V42 values crushed players at ~300 cinemas (300 × $0.5M/wk = $150M/wk).
+  // Real-world ref: AMC ~600 theaters, ~$4.5B/yr opex → ~$0.024M/wk/theater. We keep our numbers 3–7× higher than that
+  // so management still matters, but a 300-cinema empire now costs ~$24M/wk (not $150M/wk).
+  small:  { screens: 2,  buildCost: 8,   weeklyOpex: 0.08, label: 'Small (2 screens)' },
+  medium: { screens: 6,  buildCost: 22,  weeklyOpex: 0.20, label: 'Medium (6 screens)' },
+  large:  { screens: 12, buildCost: 48,  weeklyOpex: 0.40, label: 'Large (12 screens)' },
+  mega:   { screens: 20, buildCost: 85,  weeklyOpex: 0.75, label: 'Mega (20 screens)' },
 };
 
 const REGION_NAME_PREFIXES: Record<string, string[]> = {
@@ -4098,9 +4100,10 @@ export function renameOwnedCinema(state: GameState, cinemaId: string, newName: s
 export const AMENITY_SPECS: Record<'imax' | 'recliners' | 'premiumConcessions', {
   label: string; installCost: number; weeklyOpex: number; revenueMult: number; icon: string;
 }> = {
-  imax:               { label: 'IMAX Screen',       installCost: 30, weeklyOpex: 0.4, revenueMult: 1.25, icon: 'movie-open-star' },
-  recliners:          { label: 'Luxury Recliners',  installCost: 15, weeklyOpex: 0.2, revenueMult: 1.12, icon: 'seat-recline-extra' },
-  premiumConcessions: { label: 'Premium Snacks',    installCost: 5,  weeklyOpex: 0.1, revenueMult: 1.08, icon: 'food-variant' },
+  // V44.1 — Amenity opex rebalanced down (were absurd at $0.4M/wk = $20M/yr per IMAX install)
+  imax:               { label: 'IMAX Screen',       installCost: 30, weeklyOpex: 0.05, revenueMult: 1.25, icon: 'movie-open-star' },
+  recliners:          { label: 'Luxury Recliners',  installCost: 15, weeklyOpex: 0.02, revenueMult: 1.12, icon: 'seat-recline-extra' },
+  premiumConcessions: { label: 'Premium Snacks',    installCost: 5,  weeklyOpex: 0.01, revenueMult: 1.08, icon: 'food-variant' },
 };
 
 // V30 — Toggle an amenity on a cinema. Installing deducts cash; uninstalling refunds 30%.
@@ -4193,8 +4196,11 @@ export function tickOwnedCinemas(state: GameState): GameState {
 
   const updated: OwnedCinema[] = ownedCinemas.map(c => {
     let next: OwnedCinema = { ...c };
+    // V44.1 — Always read base opex from the spec (so opex rebalances apply to existing saves too).
+    const baseOpex = OWNED_CINEMA_SPECS[c.size]?.weeklyOpex ?? c.weeklyOpex;
+    next.weeklyOpex = baseOpex;
     const amOpex = amenityWeeklyOpex(c);
-    const totalOpexThis = c.weeklyOpex + amOpex;
+    const totalOpexThis = baseOpex + amOpex;
     totalOpex += totalOpexThis;
     const dueRun = (next.scheduledReleases || []).find(r => {
       const start = r.fromYear * WEEKS_PER_YEAR + r.fromWeek;

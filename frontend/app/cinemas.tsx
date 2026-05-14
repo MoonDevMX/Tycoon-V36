@@ -589,7 +589,7 @@ export default function CinemasScreen() {
                       {!massMode && sizesPresent.map(sz => {
                         const group = bySize[sz] as typeof list;
                         const totalScreens = group.reduce((a, c) => a + c.screens, 0);
-                        const totalOpex = group.reduce((a, c) => a + c.weeklyOpex + amenityWeeklyOpex(c), 0);
+                        const totalOpex = group.reduce((a, c) => a + (OWNED_CINEMA_SPECS[c.size]?.weeklyOpex ?? c.weeklyOpex) + amenityWeeklyOpex(c), 0);
                         const totalRev = group.reduce((a, c) => a + (c.lifetimeRevenueB || 0), 0);
                         const totalOpexLife = group.reduce((a, c) => a + (c.lifetimeOpexB || 0), 0);
                         const nowPlaying = group.filter(c => c.currentMovieId).length;
@@ -609,7 +609,7 @@ export default function CinemasScreen() {
                               <MaterialCommunityIcons name="home-city" size={22} color={T.green} />
                               <View style={{ flex: 1, paddingHorizontal: 10 }}>
                                 <Text style={s.chainName}>{sz.toUpperCase()} CINEMAS × {group.length}</Text>
-                                <Text style={s.chainSub}>{totalScreens} screens · ${totalOpex.toFixed(1)}M/wk opex · {nowPlaying} now playing</Text>
+                                <Text style={s.chainSub}>{totalScreens} screens · ${totalOpex.toFixed(2)}M/wk opex · {nowPlaying} now playing</Text>
                                 {totalRev > 0 ? <Text style={s.lifeTxt}>💰 Lifetime: +${(totalRev * 1000).toFixed(1)}M / -${(totalOpexLife * 1000).toFixed(1)}M</Text> : null}
                               </View>
                               <MaterialCommunityIcons name={expanded ? 'chevron-up' : 'chevron-down'} size={22} color={T.textDim} />
@@ -623,7 +623,7 @@ export default function CinemasScreen() {
                                     <View key={c.id} style={s.ownedRowCompact} testID={`owned-${c.id}`}>
                                       <View style={{ flex: 1 }}>
                                         <Text style={s.compactName}>{c.displayName || c.name}</Text>
-                                        <Text style={s.chainSub}>{c.screens} screens · ${c.weeklyOpex.toFixed(1)}M/wk</Text>
+                                        <Text style={s.chainSub}>{c.screens} screens · ${(OWNED_CINEMA_SPECS[c.size]?.weeklyOpex ?? c.weeklyOpex).toFixed(2)}M/wk</Text>
                                         {(ams.imax || ams.recliners || ams.premiumConcessions) ? (
                                           <View style={s.amRow}>
                                             {ams.imax ? <View style={s.amChip}><Text style={s.amTxt}>IMAX</Text></View> : null}
@@ -672,7 +672,7 @@ export default function CinemasScreen() {
                             <MaterialCommunityIcons name="movie-roll" size={22} color={T.green} />
                             <View style={{ flex: 1, paddingHorizontal: 8 }}>
                               <Text style={s.chainName}>{c.displayName || c.name}</Text>
-                              <Text style={s.chainSub}>{c.size.toUpperCase()} · {c.screens} screens · ${c.weeklyOpex.toFixed(1)}M/wk base opex</Text>
+                              <Text style={s.chainSub}>{c.size.toUpperCase()} · {c.screens} screens · ${(OWNED_CINEMA_SPECS[c.size]?.weeklyOpex ?? c.weeklyOpex).toFixed(2)}M/wk base opex</Text>
                               {(ams.imax || ams.recliners || ams.premiumConcessions) ? (
                                 <View style={s.amRow}>
                                   {ams.imax ? <View style={s.amChip}><MaterialCommunityIcons name="movie-open-star" size={12} color={T.yellow} /><Text style={s.amTxt}>IMAX</Text></View> : null}

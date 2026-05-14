@@ -189,6 +189,30 @@ The world also includes:
 
 ### Critical Bug Fixes
 
+#### 4.0 Cinema Opex Rebalance (V44.1 hotfix)
+User report: *"Cinema cost is too high… it eats about hundreds of millions with a few hundred [cinemas]."*
+
+**Root cause**: V42 base opex of $0.5M / $1.2M / $2.5M / $4.5M per cinema/wk was ~10× real-world. 300 small cinemas → $150M/wk = ~$7B/yr — instantly bankrupting any large operator.
+
+**Fix** (`sim.ts ~3955` + `~4100` for amenities):
+| Tier | V43 opex/wk | V44.1 opex/wk |
+|---|---|---|
+| Small (2 screens) | $0.5M | **$0.08M** |
+| Medium (6 screens) | $1.2M | **$0.20M** |
+| Large (12 screens) | $2.5M | **$0.40M** |
+| Mega (20 screens) | $4.5M | **$0.75M** |
+| IMAX amenity | $0.4M | **$0.05M** |
+| Recliners | $0.2M | **$0.02M** |
+| Premium snacks | $0.1M | **$0.01M** |
+
+Real-world ref: AMC ~600 theaters × $0.024M/wk ≈ $14M/wk total. Our values stay 3–7× above that to keep management strategic.
+
+**Save migration**: `tickOwnedCinemas` now reads `weeklyOpex` from `OWNED_CINEMA_SPECS[c.size]` instead of the stored cinema field, so existing saves auto-rebalance. UI labels in `cinemas.tsx` also use the spec value for display consistency.
+
+---
+
+### Critical Bug Fixes (Cont.)
+
 #### 4.1 Streaming Server Cost — $9 trillion/month
 **The big one.** `svc.subscribers` is an absolute count (e.g. 50,000,000). The legacy V43 formula treated it as already-in-millions:
 ```ts
